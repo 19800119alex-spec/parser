@@ -85,15 +85,15 @@ admin:
 # Active Directory по LDAPS (636). Секрет подписи cookie задаётся через ADMIN_SESSION_SECRET.
 # AD_LDAP_HOST / AD_LDAP_PORT / AD_BASE_DN можно переопределить переменными окружения.
 ldap:
-  host: ""                 # например dc01.example.local; сертификат LDAPS должен доверяться ОС
+  host: "ad5"              # контроллер домена; имя должно разрешаться на сервере приложения
   port: 636
-  base_dn: ""              # например DC=example,DC=local
+  base_dn: "DC=d2,DC=kpi"
   user_search_base: ""     # пусто = base_dn
-  user_bind_format: "{username}"  # например {username}@example.local или EXAMPLE\\{username}
+  user_bind_format: "{username}@d2.kpi"
   validate_cert: true
   timeout: 8
   session_ttl: 28800       # 8 часов
-  cookie_secure: true      # false только для локального тестирования без HTTPS
+  cookie_secure: false     # админка доступна только из разрешённой локальной IP-сети; HTTPS не используется
 # Список расписаний. key — внутренний идентификатор (используется в API),
 # path — путь на NAS относительно webdav.root, local_name — имя файла локально.
 # ВАЖНО: приложение объединяет все файлы в один список (преподаватель ищет
