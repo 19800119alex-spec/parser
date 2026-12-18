@@ -605,7 +605,7 @@ def _require_admin(request: Request) -> str:
 def _require_fulltime(request: Request) -> str:
     username = _require_admin(request)
     user = request.state.ad_user
-    group = (store.cfg.admin.full_access_group or "fulltime").casefold()
+    group = (store.cfg.admin.full_access_group or "rasp_wr").casefold()
     if group not in {str(x).casefold() for x in user.get("groups", [])}:
         raise HTTPException(status_code=403, detail="Операция доступна только группе с полными правами")
     return username
@@ -859,7 +859,7 @@ def api_admin_override_set(body: OverrideBody, request: Request) -> dict[str, An
         raise HTTPException(status_code=400, detail=str(e))
     with store.db.lock:
         oid = D.override_set(store.db.conn, cur["source_key"], cur["id"], fields, body.note or "",
-                             client_ip(request, store.cfg.admin.trust_proxy), expected)
+                             str((getattr(request.state, "ad_user", None) or {}).get("sub") or client_ip(request, store.cfg.admin.trust_proxy)), expected)
         # имя, которое администратор вписал сам, должно быть и в справочнике (иначе при строгом режиме или после «удаления» оно бы пропало)
         for t in fields.get("teachers", []):
             k, disp = view.G.parse_teacher(t)
