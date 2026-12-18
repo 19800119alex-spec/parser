@@ -822,10 +822,6 @@ def api_admin_override_set(body: OverrideBody, request: Request) -> dict[str, An
         fields["cancelled"] = body.cancelled
     if body.deleted:
         fields["deleted"] = True
-    user = getattr(request.state, "ad_user", {})
-    full_group = (store.cfg.admin.full_access_group or "rasp_wr").casefold()
-    if full_group not in {str(x).casefold() for x in user.get("groups", [])} and ({"teachers", "rooms"} & fields.keys()):
-        raise HTTPException(status_code=403, detail="Изменять списки преподавателей и аудиторий может только группа с полными правами")
     # правка хранит только то, что реально отличается от xlsx; сравниваем в нормализованном виде
     G = view.G
     try:
@@ -865,11 +861,14 @@ def api_admin_override_set(body: OverrideBody, request: Request) -> dict[str, An
         oid = D.override_set(store.db.conn, cur["source_key"], cur["id"], fields, body.note or "",
                              str((getattr(request.state, "ad_user", None) or {}).get("sub") or client_ip(request, store.cfg.admin.trust_proxy)), expected)
         # имя, которое администратор вписал сам, должно быть и в справочнике (иначе при строгом режиме или после «удаления» оно бы пропало)
-        for t in fields.get("teachers", []):
-            k, disp = view.G.parse_teacher(t)
-            D.dir_add(store.db.conn, "teacher", k, disp)
-        for r in fields.get("rooms", []):
-            D.dir_add(store.db.conn, "room", D.room_key(r), r)
+        user = getattr(request.state, "ad_user", {})
+        full_group = (store.cfg.admin.full_access_group or "rasp_wr").casefold()
+        if full_group in {str(x).casefold() for x in user.get("groups", [])}:
+            for t in fields.get("teachers", []):
+                k, disp = view.G.parse_teacher(t)
+                D.dir_add(store.db.conn, "teacher", k, disp)
+            for r in fields.get("rooms", []):
+                D.dir_add(store.db.conn, "room", D.room_key(r), r)
     _admin_cache["fp"] = None
     _audit(request, "edit_lesson", cur["source_key"], oid, {"lesson_id": cur["id"], "fields": fields})
     after = view.get()
