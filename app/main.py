@@ -174,7 +174,7 @@ def _static_version(name: str) -> str:
 def _html_page(name: str) -> str:
     """HTML страницы с подставленными версиями ?v= у ссылок на статику."""
     html = (STATIC_DIR / name).read_text(encoding="utf-8")
-    for asset in ("style.css", "app.js", "admin.js", "admin_tools.js"):
+    for asset in ("style.css", "app.js", "admin.js", "admin_tools.js", "login.js"):
         html = html.replace(f"/static/{asset}",
                             f"/static/{asset}?v={_static_version(asset)}")
     return html
