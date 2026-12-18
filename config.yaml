@@ -3,8 +3,6 @@
 
 webdav:
   hostname: "http://192.168.0.249:5005"
-  login: "pars"
-  password: "********"
 
   # общая папка на NAS, от которой указываются пути файлов
   root: "rasp"
