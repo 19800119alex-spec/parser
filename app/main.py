@@ -209,6 +209,7 @@ def api_meta(schedule: str | None = Query(
         "weeks": data["weeks"],
         "teachers": data["teachers"],
         "groups": data["groups"],
+        "rooms": data.get("rooms", []),
         "current_week_id": _current_week_id(data["weeks"]),
         "today": date.today().isoformat(),
         "ui": {"group_source_filter": bool(store.cfg.ui and store.cfg.ui.group_source_filter)},
@@ -244,11 +245,11 @@ def _week_or_404(data: dict, week: str) -> dict:
 
 
 def _entity_lessons(data: dict, w: dict, *, teacher: str | None = None,
-                    group: str | None = None) -> tuple[dict, Any]:
+                    group: str | None = None, room: str | None = None) -> tuple[dict, Any]:
     """Карточка сущности + предикат фильтра занятий недели."""
-    if teacher is not None and group is not None:
+    if sum(x is not None for x in (teacher, group, room)) > 1:
         raise HTTPException(status_code=400,
-                            detail="Укажите только один параметр: teacher или group")
+                            detail="Укажите только один параметр: teacher, group или room")
 
     if teacher is not None:
         teacher = teacher.strip()
@@ -269,13 +270,21 @@ def _entity_lessons(data: dict, w: dict, *, teacher: str | None = None,
         return {"kind": "group", "code": g["code"], "spec": g["spec"]}, \
             (lambda l: any(x["code"] == group for x in l["groups"]))
 
-    raise HTTPException(status_code=400, detail="Укажите параметр teacher или group")
+    if room is not None:
+        room = room.strip()
+        r = next((r for r in data.get("rooms", []) if r["name"].casefold() == room.casefold()), None)
+        if r is None:
+            raise HTTPException(status_code=404, detail=f"Аудитория «{room}» не найдена ни в одном файле")
+        return {"kind": "room", "name": r["name"], "files": r.get("files")}, \
+            (lambda l: r["name"] in l["rooms"])
+
+    raise HTTPException(status_code=400, detail="Укажите параметр teacher, group или room")
 
 
 def _week_for_entity(data: dict, w: dict, entity: dict) -> dict:
     """Объявления недели (например, про сменную обувь) адресованы студентам: преподавателям их не показываем,
     группе — только из её собственного файла (в других файлах такие же предупреждения могут быть про другое)."""
-    if entity["kind"] == "teacher":
+    if entity["kind"] != "group":
         return {**w, "notices": []}
     own = {l["source_key"] for l in data["lessons"] if any(g["code"] == entity["code"] for g in l["groups"])}
     notices, seen = [], set()
@@ -288,10 +297,10 @@ def _week_for_entity(data: dict, w: dict, entity: dict) -> dict:
 
 
 def _build_schedule(data: dict, week: str, *, teacher: str | None = None,
-                    group: str | None = None) -> dict[str, Any]:
+                    group: str | None = None, room: str | None = None) -> dict[str, Any]:
     """Расписание сущности на объединённую неделю + метки конфликтов."""
     w = _week_or_404(data, week.strip())
-    entity, pred = _entity_lessons(data, w, teacher=teacher, group=group)
+    entity, pred = _entity_lessons(data, w, teacher=teacher, group=group, room=room)
 
     # конфликты считаются по ВСЕМ занятиям недели (все файлы), скрытые
     # («больше не показывать» в /admin) отбрасываются, затем прикрепляются
@@ -331,10 +340,11 @@ def api_schedule(
     week: str = Query(..., description="Дата начала недели (ISO), например «2026-11-23»"),
     teacher: str | None = Query(None, description="ФИО преподавателя, например «Приданникова Е.В.»"),
     group: str | None = Query(None, description="Код группы, например «НМТ-163104-КУ»"),
+    room: str | None = Query(None, description="Название аудитории"),
     schedule: str | None = Query(None, description="key файла; по умолчанию — все файлы"),
 ) -> dict[str, Any]:
     return _build_schedule(_resolve_view(schedule), week,
-                           teacher=teacher, group=group)
+                           teacher=teacher, group=group, room=room)
 
 
 @app.get("/api/now",
