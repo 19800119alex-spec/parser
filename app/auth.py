@@ -54,7 +54,7 @@ def authenticate_ad(username: str, password: str, cfg: Any) -> list[str]:
     try:
         conn = Connection(server, user=bind_name, password=password, auto_bind=True,
                           receive_timeout=cfg.timeout, raise_exceptions=True)
-        login_filter = f"(&(objectCategory=person)(objectClass=user)(sAMAccountName={escape_filter_chars(username.split('\\\\')[-1].split('@')[0])}))"
+        login_filter = f"(&(objectCategory=person)(objectClass=user)(sAMAccountName={escape_filter_chars(username.split(chr(92))[-1].split('@')[0])}))"
         conn.search(cfg.user_search_base or cfg.base_dn, login_filter, search_scope=SUBTREE,
                     attributes=["distinguishedName", "memberOf", "sAMAccountName"])
         if len(conn.entries) != 1:
