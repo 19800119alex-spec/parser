@@ -209,6 +209,7 @@ def api_meta(schedule: str | None = Query(
         "weeks": data["weeks"],
         "teachers": data["teachers"],
         "groups": data["groups"],
+        "rooms": data["rooms"],
         "current_week_id": _current_week_id(data["weeks"]),
         "today": date.today().isoformat(),
         "ui": {"group_source_filter": bool(store.cfg.ui and store.cfg.ui.group_source_filter)},
@@ -244,11 +245,10 @@ def _week_or_404(data: dict, week: str) -> dict:
 
 
 def _entity_lessons(data: dict, w: dict, *, teacher: str | None = None,
-                    group: str | None = None) -> tuple[dict, Any]:
+                    group: str | None = None, room: str | None = None) -> tuple[dict, Any]:
     """Карточка сущности + предикат фильтра занятий недели."""
-    if teacher is not None and group is not None:
-        raise HTTPException(status_code=400,
-                            detail="Укажите только один параметр: teacher или group")
+    if sum(x is not None for x in (teacher, group, room)) > 1:
+        raise HTTPException(status_code=400, detail="Укажите только один параметр: teacher, group или room")
 
     if teacher is not None:
         teacher = teacher.strip()
@@ -269,7 +269,15 @@ def _entity_lessons(data: dict, w: dict, *, teacher: str | None = None,
         return {"kind": "group", "code": g["code"], "spec": g["spec"]}, \
             (lambda l: any(x["code"] == group for x in l["groups"]))
 
-    raise HTTPException(status_code=400, detail="Укажите параметр teacher или group")
+    if room is not None:
+        room = room.strip()
+        r = next((r for r in data["rooms"] if r["name"].casefold() == room.casefold()), None)
+        if r is None:
+            raise HTTPException(status_code=404, detail=f"Аудитория «{room}» не найдена ни в одном файле")
+        return {"kind": "room", "name": r["name"], "files": r.get("files")}, \\
+            (lambda l: any(x.casefold() == r["name"].casefold() for x in l["rooms"]))
+
+    raise HTTPException(status_code=400, detail="Укажите параметр teacher, group или room")
 
 
 def _week_for_entity(data: dict, w: dict, entity: dict) -> dict:
@@ -288,10 +296,10 @@ def _week_for_entity(data: dict, w: dict, entity: dict) -> dict:
 
 
 def _build_schedule(data: dict, week: str, *, teacher: str | None = None,
-                    group: str | None = None) -> dict[str, Any]:
+                    group: str | None = None, room: str | None = None) -> dict[str, Any]:
     """Расписание сущности на объединённую неделю + метки конфликтов."""
     w = _week_or_404(data, week.strip())
-    entity, pred = _entity_lessons(data, w, teacher=teacher, group=group)
+    entity, pred = _entity_lessons(data, w, teacher=teacher, group=group, room=room)
 
     # конфликты считаются по ВСЕМ занятиям недели (все файлы), скрытые
     # («больше не показывать» в /admin) отбрасываются, затем прикрепляются
@@ -331,10 +339,11 @@ def api_schedule(
     week: str = Query(..., description="Дата начала недели (ISO), например «2026-11-23»"),
     teacher: str | None = Query(None, description="ФИО преподавателя, например «Приданникова Е.В.»"),
     group: str | None = Query(None, description="Код группы, например «НМТ-163104-КУ»"),
+    room: str | None = Query(None, description="Номер или название аудитории"),
     schedule: str | None = Query(None, description="key файла; по умолчанию — все файлы"),
 ) -> dict[str, Any]:
     return _build_schedule(_resolve_view(schedule), week,
-                           teacher=teacher, group=group)
+                           teacher=teacher, group=group, room=room)
 
 
 @app.get("/api/now",
@@ -1112,7 +1121,12 @@ def api_admin_export_xlsx(source: str) -> Any:
                              "X-Applied": f"{report['total'] - len(report['not_applied'])}/{report['total']}"})
 
 
-def _forbidden_html(ip: str, denied: bool = False) -> str:
+def _forbidden_html(ip: str, denied: bool = False, hide_hint: bool = False) -> str:
+    if hide_hint:
+        return """<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Доступ запрещён</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f2f5fa;color:#1c2434;font-family:Arial,sans-serif}.box{max-width:560px;margin:24px;padding:34px 38px;background:#fff;border:1px solid #f3b9b9;border-radius:14px}h1{color:#b3261e;font-size:22px}a{color:#2f5fd0}</style></head>
+<body><div class="box"><h1>403 — доступ запрещён</h1><p>У вас нет доступа к этой странице.</p><p><a href="/">← Вернуться к расписанию</a></p></div></body></html>"""
     shown = ip or "не определён"
     example_ips: list[str] = []
     for x in ("127.0.0.1", shown):
@@ -1170,7 +1184,8 @@ def admin_page(request: Request) -> Response:
     ip = client_ip(request, store.cfg.admin.trust_proxy)
     verdict = admin_access(ip, store.cfg.admin)
     if verdict != "ok":
-        return HTMLResponse(_forbidden_html(ip, denied=(verdict == "denied")), status_code=403,
+        return HTMLResponse(_forbidden_html(ip, denied=(verdict == "denied"),
+                                            hide_hint=bool(getattr(store.cfg.admin, "hide_403_hint", False))), status_code=403,
                             headers={"Cache-Control": "no-cache"})
     return Response(_html_page("admin.html"), media_type="text/html; charset=utf-8",
                     headers={"Cache-Control": "no-cache"})
