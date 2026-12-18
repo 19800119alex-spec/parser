@@ -74,3 +74,24 @@ def fetch_file(wd: WebDavConfig, path: str, dest: Path,
     except (URLError, TimeoutError, OSError) as e:
         reason = getattr(e, "reason", e)
         return FetchResult("error", f"сервер недоступен: {reason}")
+
+
+
+def check_credentials(wd: WebDavConfig, path: str, timeout: float = 8) -> None:
+    """Проверяет WebDAV-авторизацию лёгким GET до запуска приложения."""
+    req = Request(build_url(wd, path), method="GET")
+    token = base64.b64encode(f"{wd.login}:{wd.password}".encode("utf-8")).decode("ascii")
+    req.add_header("Authorization", f"Basic {token}")
+    try:
+        with urlopen(req, timeout=timeout) as resp:
+            resp.read(1)
+    except HTTPError as exc:
+        if exc.code in (401, 403):
+            raise PermissionError(
+                f"WebDAV отклонил логин/пароль (HTTP {exc.code}); запуск отменён"
+            ) from None
+        # 404 и прочие HTTP-ответы означают, что сервер ответил; состояние
+        # файла обработает обычный опрос.
+    except (URLError, TimeoutError, OSError):
+        # Недоступность NAS не равна неверному паролю: используем локальный снимок.
+        return
