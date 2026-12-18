@@ -822,6 +822,10 @@ def api_admin_override_set(body: OverrideBody, request: Request) -> dict[str, An
         fields["cancelled"] = body.cancelled
     if body.deleted:
         fields["deleted"] = True
+    user = getattr(request.state, "ad_user", {})
+    full_group = (store.cfg.admin.full_access_group or "rasp_wr").casefold()
+    if full_group not in {str(x).casefold() for x in user.get("groups", [])} and ({"teachers", "rooms"} & fields.keys()):
+        raise HTTPException(status_code=403, detail="Изменять списки преподавателей и аудиторий может только группа с полными правами")
     # правка хранит только то, что реально отличается от xlsx; сравниваем в нормализованном виде
     G = view.G
     try:
