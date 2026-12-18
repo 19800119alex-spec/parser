@@ -1337,7 +1337,8 @@ def admin_page(request: Request) -> Response:
                             headers={"Cache-Control": "no-cache"})
     if not current_user(request, store.cfg.ldap):
         return RedirectResponse("/login", status_code=303)
-    return Response(_html_page("admin.html"), media_type="text/html; charset=utf-8",\n                    headers={"Cache-Control": "no-cache"})
+    return Response(_html_page("admin.html"), media_type="text/html; charset=utf-8",
+                    headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/", include_in_schema=False)
