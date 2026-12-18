@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import re
 import threading
 from contextlib import asynccontextmanager, suppress
@@ -36,11 +37,12 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .config import CONFIG_PATH, load_config
+from .auth import COOKIE_NAME, authenticate_ad, create_session, current_user
 from . import hidden
 from sched2 import db as D, effective as E, xlsx_patch as XP
 
@@ -70,6 +72,9 @@ async def lifespan(app: FastAPI):
             raise RuntimeError(str(exc)) from None
     hidden.init(CONFIG_PATH.parent / "hidden_conflicts.json")  # «больше не показывать»
     store = ScheduleStore(cfg)
+    with store.db.lock:
+        store.db.conn.execute("CREATE TABLE IF NOT EXISTS audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, username TEXT NOT NULL, ip TEXT, action TEXT NOT NULL, source TEXT, object_id TEXT, details TEXT)")
+        store.db.conn.commit()
     view = ViewBuilder(store)
     await asyncio.to_thread(store.init_sync)          # быстрый старт на локальных копиях
     task = asyncio.create_task(store.poll_loop())     # проверка обновлений (сразу и далее по таймеру)
@@ -588,8 +593,64 @@ def _admin_report() -> dict[str, Any]:
 
 
 def _require_admin(request: Request) -> str:
-    """FastAPI-зависимость: IP клиента должен быть в admin.allowed_ips."""
-    return ensure_admin(request, store.cfg.admin)
+    """IP allowlist remains mandatory; an AD session is additionally required."""
+    ensure_admin(request, store.cfg.admin)
+    user = current_user(request, store.cfg.ldap)
+    if not user:
+        raise HTTPException(status_code=401, detail="Требуется вход через Active Directory")
+    request.state.ad_user = user
+    return str(user["sub"])
+
+
+def _require_fulltime(request: Request) -> str:
+    username = _require_admin(request)
+    user = request.state.ad_user
+    group = (store.cfg.admin.full_access_group or "fulltime").casefold()
+    if group not in {str(x).casefold() for x in user.get("groups", [])}:
+        raise HTTPException(status_code=403, detail="Операция доступна только группе с полными правами")
+    return username
+
+
+def _can_edit_source(user: dict, source: str) -> bool:
+    full = (store.cfg.admin.full_access_group or "fulltime").casefold()
+    groups = {str(x).casefold() for x in user.get("groups", [])}
+    if full in groups:
+        return True
+    schedule = next((s for s in store.cfg.schedules if s.key == source), None)
+    return bool(schedule and groups.intersection(schedule.ad_groups))
+
+
+def _ensure_source_edit(request: Request, source: str) -> None:
+    user = getattr(request.state, "ad_user", None) or current_user(request, store.cfg.ldap)
+    if not user or not _can_edit_source(user, source):
+        raise HTTPException(status_code=403, detail="Нет прав на изменение данных этого файла")
+
+
+def _audit(request: Request, action: str, source: str | None = None,
+           object_id: str | int | None = None, details: dict | None = None) -> None:
+    user = getattr(request.state, "ad_user", None) or current_user(request, store.cfg.ldap) or {}
+    username = str(user.get("sub") or "anonymous")
+    ip = client_ip(request, store.cfg.admin.trust_proxy)
+    with store.db.lock:
+        store.db.conn.execute(
+            "INSERT INTO audit_log(at,username,ip,action,source,object_id,details) VALUES(?,?,?,?,?,?,?)",
+            (datetime.now().astimezone().isoformat(timespec="seconds"), username, ip, action,
+             source, str(object_id) if object_id is not None else None,
+             json.dumps(details or {}, ensure_ascii=False)))
+        store.db.conn.commit()
+
+
+@app.get("/api/admin/audit", dependencies=[Depends(_require_fulltime)])
+def api_admin_audit(limit: int = 200) -> dict[str, Any]:
+    with store.db.lock:
+        rows = [dict(r) for r in store.db.conn.execute(
+            "SELECT * FROM audit_log ORDER BY id DESC LIMIT ?", (max(1, min(limit, 1000)),))]
+    for row in rows:
+        try:
+            row["details"] = json.loads(row["details"] or "{}")
+        except ValueError:
+            row["details"] = {}
+    return {"events": rows}
 
 
 @app.get("/api/admin/conflicts",
@@ -649,20 +710,22 @@ class HideBody(BaseModel):
 
 @app.post("/api/admin/conflicts/hide",
           summary="Скрыть или вернуть конфликт («больше не показывать»)",
-          dependencies=[Depends(_require_admin)])
-async def api_admin_hide(body: HideBody) -> dict[str, Any]:
+          dependencies=[Depends(_require_fulltime)])
+async def api_admin_hide(body: HideBody, request: Request) -> dict[str, Any]:
     key = body.key.strip()
     if not key:
         raise HTTPException(status_code=400, detail="Не указан key конфликта")
     hidden.set_hidden(key, body.hidden, body.info or "")
+    _audit(request, "hide_conflict" if body.hidden else "restore_conflict", object_id=key, details={"info": body.info or ""})
     return {"status": "ok", "key": key, "hidden": body.hidden,
             "hidden_count": len(hidden.hidden_keys())}
 
 
 @app.post("/api/reload", summary="Принудительно проверить и перечитать все файлы",
-          dependencies=[Depends(_require_admin)])
-async def api_reload() -> dict[str, Any]:
+          dependencies=[Depends(_require_fulltime)])
+async def api_reload(request: Request) -> dict[str, Any]:
     await store.check_all(force=True)
+    _audit(request, "reload_all")
     with _admin_lock:
         _admin_cache["fp"] = None       # данные могли измениться — пересчитать
     return {"status": "ok", "schedules": [store.public_status(k) for k in store.keys()]}
@@ -740,6 +803,7 @@ def api_admin_override_set(body: OverrideBody, request: Request) -> dict[str, An
     cur = next((l for l in data["lessons"] if l["id"] == body.lesson_id), None)
     if cur is None:
         raise HTTPException(status_code=404, detail="Занятие не найдено (файл мог измениться — обновите список)")
+    _ensure_source_edit(request, cur["source_key"])
     base = cur.get("base") or {"subject": cur["subject"], "teachers": cur["teachers"], "rooms": cur["rooms"],
                                "start_min": cur["start_min"], "end_min": cur["end_min"], "cancelled": cur["cancelled"]}
     fields: dict[str, Any] = {}
@@ -783,6 +847,7 @@ def api_admin_override_set(body: OverrideBody, request: Request) -> dict[str, An
                 with store.db.lock:
                     D.override_delete(store.db.conn, cur["override_id"])
                 _admin_cache["fp"] = None
+                _audit(request, "revert_override", cur["source_key"], cur.get("override_id"), {"lesson_id": cur["id"]})
                 return {"status": "reverted", "override_id": None, "conflicts_now": []}
             raise HTTPException(status_code=400, detail="Нет отличий от исходного xlsx")
         with store.db.lock:
@@ -802,6 +867,7 @@ def api_admin_override_set(body: OverrideBody, request: Request) -> dict[str, An
         for r in fields.get("rooms", []):
             D.dir_add(store.db.conn, "room", D.room_key(r), r)
     _admin_cache["fp"] = None
+    _audit(request, "edit_lesson", cur["source_key"], oid, {"lesson_id": cur["id"], "fields": fields})
     after = view.get()
     now = [c for lst in after["conflicts"].values() for c in lst if any(r["id"] == cur["id"] for r in c["lessons"])]
     return {"status": "ok", "override_id": oid, "fields": fields,
@@ -809,12 +875,17 @@ def api_admin_override_set(body: OverrideBody, request: Request) -> dict[str, An
 
 
 @app.delete("/api/admin/overrides/{oid}", summary="Отменить правку (вернуть как в xlsx)", dependencies=[Depends(_require_admin)])
-def api_admin_override_delete(oid: int) -> dict[str, Any]:
+def api_admin_override_delete(oid: int, request: Request) -> dict[str, Any]:
     with store.db.lock:
+        row = store.db.conn.execute("SELECT source FROM override WHERE id=?", (oid,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Правка не найдена")
+        _ensure_source_edit(request, row["source"])
         n = D.override_delete(store.db.conn, oid)
     if not n:
         raise HTTPException(status_code=404, detail="Правка не найдена")
     _admin_cache["fp"] = None
+    _audit(request, "delete_override", row["source"], oid)
     return {"status": "ok"}
 
 
@@ -885,7 +956,7 @@ class DirAdd(BaseModel):
 
 @app.post("/api/admin/directory/add", summary="Добавить преподавателей / аудитории в справочник (по одному в строке)",
           dependencies=[Depends(_require_admin)])
-def api_admin_directory_add(body: DirAdd) -> dict[str, Any]:
+def api_admin_directory_add(body: DirAdd, request: Request) -> dict[str, Any]:
     kind = _dir_kind(body.kind)
     ok, errors = _dir_names(kind, body.names)
     res = {"added": 0, "restored": 0, "exists": 0}
@@ -894,6 +965,7 @@ def api_admin_directory_add(body: DirAdd) -> dict[str, Any]:
             res[D.dir_add(store.db.conn, kind, k, d)] += 1
     if not ok and not errors:
         raise HTTPException(status_code=400, detail="Введите хотя бы одно имя")
+    _audit(request, "directory_add", details={"kind": kind, "added": res})
     return {**res, "errors": errors}
 
 
@@ -905,23 +977,25 @@ class DirItem(BaseModel):
 
 @app.post("/api/admin/directory/remove", summary="Удалить из справочника: имя убирается из занятий и списков, файлы его не вернут",
           dependencies=[Depends(_require_admin)])
-def api_admin_directory_remove(body: DirItem) -> dict[str, Any]:
+def api_admin_directory_remove(body: DirItem, request: Request) -> dict[str, Any]:
     kind = _dir_kind(body.kind)
     with store.db.lock:
         n = D.dir_block(store.db.conn, kind, body.key, body.display)
     if not n:
         raise HTTPException(status_code=404, detail="Записи нет в справочнике")
+    _audit(request, "directory_remove", object_id=body.key, details={"kind": kind})
     return {"status": "ok"}
 
 
-@app.post("/api/admin/directory/restore", summary="Вернуть удалённую запись в справочник", dependencies=[Depends(_require_admin)])
-def api_admin_directory_restore(body: DirItem) -> dict[str, Any]:
+@app.post("/api/admin/directory/restore", summary="Вернуть удалённую запись в справочник", dependencies=[Depends(_require_fulltime)])
+def api_admin_directory_restore(body: DirItem, request: Request) -> dict[str, Any]:
     kind = _dir_kind(body.kind)
     with store.db.lock:
         row = next((e for e in D.dir_all(store.db.conn, kind) if e["key"] == body.key), None)
         if not row:
             raise HTTPException(status_code=404, detail="Записи нет в справочнике")
         D.dir_add(store.db.conn, kind, body.key, row["display"])
+    _audit(request, "directory_restore", object_id=body.key, details={"kind": kind})
     return {"status": "ok"}
 
 
@@ -931,11 +1005,12 @@ class DirKind(BaseModel):
 
 @app.post("/api/admin/directory/import-unknown", summary="Добавить в справочник всё, что найдено в файлах, но ещё не одобрено",
           dependencies=[Depends(_require_admin)])
-def api_admin_directory_import(body: DirKind) -> dict[str, Any]:
+def api_admin_directory_import(body: DirKind, request: Request) -> dict[str, Any]:
     kind = _dir_kind(body.kind)
     unknown = view.get()["directory"][kind]["unknown"]
     with store.db.lock:
         n = D.dir_register(store.db.conn, kind, [(u["key"], u["display"]) for u in unknown])
+    _audit(request, "directory_import", details={"kind": kind, "added": n})
     return {"status": "ok", "added": n}
 
 
@@ -1014,30 +1089,41 @@ class SnapMeta(BaseModel):
 
 @app.post("/api/admin/history/{sid}/meta", summary="Метка и закрепление снимка (закреплённые очистка не удаляет)",
           dependencies=[Depends(_require_admin)])
-def api_admin_snapshot_meta(sid: int, body: SnapMeta) -> dict[str, Any]:
+def api_admin_snapshot_meta(sid: int, body: SnapMeta, request: Request) -> dict[str, Any]:
     with store.db.lock:
-        if not D.snapshot_row(store.db.conn, sid):
+        snap = D.snapshot_row(store.db.conn, sid)
+        if not snap:
             raise HTTPException(status_code=404, detail="Снимок не найден")
+        _ensure_source_edit(request, snap["source"])
         D.set_label(store.db.conn, sid, body.label, body.pinned)
+    _audit(request, "snapshot_meta", snap["source"], sid, {"label": body.label, "pinned": body.pinned})
     return {"status": "ok"}
 
 
 @app.post("/api/admin/history/{sid}/checkout", summary="Сделать снимок текущим (откат / возврат вперёд)",
           dependencies=[Depends(_require_admin)])
-def api_admin_checkout(sid: int) -> dict[str, Any]:
+def api_admin_checkout(sid: int, request: Request) -> dict[str, Any]:
+    with store.db.lock:
+        snap = D.snapshot_row(store.db.conn, sid)
+    if not snap:
+        raise HTTPException(status_code=404, detail="Снимок не найден")
+    _ensure_source_edit(request, snap["source"])
     try:
         res = store.checkout(sid)
     except KeyError:
         raise HTTPException(status_code=404, detail="Снимок не найден или его файла нет в конфигурации")
+    _audit(request, "rollback_snapshot", snap["source"], sid)
     return {"status": "ok", **res}
 
 
 @app.post("/api/admin/history/unpin", summary="Снять откат: вернуться к актуальному файлу на диске",
           dependencies=[Depends(_require_admin)])
-def api_admin_unpin(source: str) -> dict[str, Any]:
+def api_admin_unpin(source: str, request: Request) -> dict[str, Any]:
     if source not in store.keys():
         raise HTTPException(status_code=404, detail=f"Расписание «{source}» не найдено")
+    _ensure_source_edit(request, source)
     store.unpin(source)
+    _audit(request, "unpin_snapshot", source)
     return {"status": "ok", "state": store.entry(source)["state"], "message": store.entry(source)["message"]}
 
 
@@ -1067,7 +1153,11 @@ class CleanupBody(BaseModel):
 
 @app.post("/api/admin/history/cleanup", summary="Очистить старые снимки (текущие, откатные и закреплённые сохраняются)",
           dependencies=[Depends(_require_admin)])
-def api_admin_cleanup(body: CleanupBody) -> dict[str, Any]:
+def api_admin_cleanup(body: CleanupBody, request: Request) -> dict[str, Any]:
+    if body.source:
+        _ensure_source_edit(request, body.source)
+    else:
+        _require_fulltime(request)
     plan = _cleanup_plan(body.keep_last, body.older_than_days, body.source)
     with store.db.lock:
         conn = store.db.conn
@@ -1076,6 +1166,7 @@ def api_admin_cleanup(body: CleanupBody) -> dict[str, Any]:
         if body.vacuum and res["snapshots"]:
             D.vacuum(conn)
         after = D.db_size(conn)
+    _audit(request, "cleanup_history", body.source, details={"snapshots": res["snapshots"], "lessons": res["lessons"]})
     return {"status": "ok", **res, "bytes_before": before, "bytes_after": after}
 
 
@@ -1186,6 +1277,56 @@ def _forbidden_html(ip: str, denied: bool = False, hide_hint: bool = False) -> s
 </html>"""
 
 
+@app.get("/login", include_in_schema=False)
+def login_page(request: Request) -> Response:
+    try:
+        ensure_admin(request, store.cfg.admin)
+    except HTTPException:
+        return HTMLResponse(_forbidden_html(client_ip(request, store.cfg.admin.trust_proxy),
+                                            hide_hint=bool(getattr(store.cfg.admin, "hide_403_hint", False))), status_code=403)
+    user = current_user(request, store.cfg.ldap)
+    if user:
+        return RedirectResponse("/admin", status_code=303)
+    return Response(_html_page("login.html"), media_type="text/html; charset=utf-8",
+                    headers={"Cache-Control": "no-cache"})
+
+
+class LoginBody(BaseModel):
+    username: str
+    password: str
+
+
+@app.post("/api/login", include_in_schema=False)
+def api_login(body: LoginBody, request: Request, response: Response) -> dict[str, Any]:
+    ensure_admin(request, store.cfg.admin)
+    ldap = store.cfg.ldap
+    if not ldap or not ldap.host or not ldap.base_dn or not ldap.session_secret:
+        raise HTTPException(status_code=503, detail="AD не настроен: проверьте ldap.host, ldap.base_dn и ADMIN_SESSION_SECRET")
+    username = body.username.strip()
+    try:
+        groups = authenticate_ad(username, body.password, ldap)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+    token = create_session(username, groups, ldap.session_secret)
+    response.set_cookie(COOKIE_NAME, token, max_age=ldap.session_ttl, httponly=True,
+                        secure=ldap.cookie_secure, samesite="lax", path="/")
+    request.state.ad_user = {"sub": username, "groups": groups}
+    _audit(request, "login", details={"groups": groups})
+    return {"status": "ok", "username": username, "groups": groups}
+
+
+@app.post("/api/logout", include_in_schema=False)
+def api_logout(request: Request, response: Response) -> dict[str, str]:
+    user = current_user(request, store.cfg.ldap)
+    if user:
+        request.state.ad_user = user
+        _audit(request, "logout")
+    response.delete_cookie(COOKIE_NAME, path="/", httponly=True, secure=store.cfg.ldap.cookie_secure, samesite="lax")
+    return {"status": "ok"}
+
+
 @app.get("/admin", include_in_schema=False)
 def admin_page(request: Request) -> Response:
     ip = client_ip(request, store.cfg.admin.trust_proxy)
@@ -1194,8 +1335,9 @@ def admin_page(request: Request) -> Response:
         return HTMLResponse(_forbidden_html(ip, denied=(verdict == "denied"),
                                             hide_hint=bool(getattr(store.cfg.admin, "hide_403_hint", False))), status_code=403,
                             headers={"Cache-Control": "no-cache"})
-    return Response(_html_page("admin.html"), media_type="text/html; charset=utf-8",
-                    headers={"Cache-Control": "no-cache"})
+    if not current_user(request, store.cfg.ldap):
+        return RedirectResponse("/login", status_code=303)
+    return Response(_html_page("admin.html"), media_type="text/html; charset=utf-8",\n                    headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/", include_in_schema=False)
