@@ -37,6 +37,7 @@
       <div class="mode-toggle" role="group" aria-label="Режим расписания">
         <button id="modeTeacher" class="mode-btn active" type="button">По преподавателю</button>
         <button id="modeGroup" class="mode-btn" type="button">По группе</button>
+        <button id="modeRoom" class="mode-btn" type="button">По ауд.</button>
         <button id="modeNow" class="mode-btn" type="button" title="Занятия на сегодня у всех преподавателей и групп, без уже закончившихся">Сейчас</button>
       </div>
       <div class="field field-teacher" id="teacherField">
@@ -53,6 +54,11 @@
           <option value="" selected>— выберите группу —</option>
         </select>
         <span class="hint" id="groupCount"></span>
+      </div>
+      <div class="field field-room" id="roomField" hidden>
+        <label for="roomSelect">Аудитория</label>
+        <select id="roomSelect" size="1"><option value="">— выберите аудиторию —</option></select>
+        <span class="hint" id="roomCount"></span>
       </div>
       <div class="field field-now" id="nowField" hidden>
         <label for="nowSearch">Фильтр</label>
