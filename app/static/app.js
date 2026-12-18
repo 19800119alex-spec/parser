@@ -452,7 +452,7 @@ function renderSchedule(data) {
   els.summary.hidden = false;
 
   exportUrl = `/api/export?${scheduleQuery()}`;
-  els.exportBtn.disabled = MODE === "room";
+  els.exportBtn.disabled = false;
 
   if (data.total_lessons === 0) {
     els.grid.innerHTML = "";
