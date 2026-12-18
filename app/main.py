@@ -1112,7 +1112,9 @@ def api_admin_export_xlsx(source: str) -> Any:
                              "X-Applied": f"{report['total'] - len(report['not_applied'])}/{report['total']}"})
 
 
-def _forbidden_html(ip: str, denied: bool = False) -> str:
+def _forbidden_html(ip: str, denied: bool = False, hide_hint: bool = False) -> str:
+    if hide_hint:
+        return """<!DOCTYPE html><html lang=\"ru\"><head><meta charset=\"UTF-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\"><title>403 — доступ запрещён</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f2f5fa;color:#1c2434;font-family:Arial,sans-serif}.box{margin:24px;padding:34px 38px;background:#fff;border:1px solid #f3b9b9;border-radius:14px}h1{font-size:22px;color:#b3261e}</style></head><body><div class=\"box\"><h1>403 — доступ запрещён</h1><p>Доступ запрещён.</p><p><a href=\"/\">← Вернуться к расписанию</a></p></div></body></html>"""
     shown = ip or "не определён"
     example_ips: list[str] = []
     for x in ("127.0.0.1", shown):
@@ -1170,7 +1172,8 @@ def admin_page(request: Request) -> Response:
     ip = client_ip(request, store.cfg.admin.trust_proxy)
     verdict = admin_access(ip, store.cfg.admin)
     if verdict != "ok":
-        return HTMLResponse(_forbidden_html(ip, denied=(verdict == "denied")), status_code=403,
+        return HTMLResponse(_forbidden_html(ip, denied=(verdict == "denied"),
+                                            hide_hint=bool(store.cfg.admin.hide_403_hint)), status_code=403,
                             headers={"Cache-Control": "no-cache"})
     return Response(_html_page("admin.html"), media_type="text/html; charset=utf-8",
                     headers={"Cache-Control": "no-cache"})
