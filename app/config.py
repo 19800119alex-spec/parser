@@ -38,6 +38,7 @@ class AdminConfig:
     trust_proxy: bool = False   # брать IP из X-Forwarded-For (за прокси)
     # Чёрный список: сильнее allowed_ips (запрет даже для адреса из разрешённой подсети).
     deny: list[str] = field(default_factory=list)
+    hide_403_hint: bool = False  # не показывать IP и инструкцию на странице 403
 
 
 @dataclass
@@ -122,6 +123,7 @@ def load_config(path: Path | None = None) -> AppConfig:
             deny=[str(x).strip()
                   for x in (adm_raw.get("deny") or [])
                   if str(x).strip()],
+            hide_403_hint=bool(adm_raw.get("hide_403_hint", False)),
         )
 
         ui = UiConfig(group_source_filter=bool((raw.get("ui") or {}).get("group_source_filter", True)))
