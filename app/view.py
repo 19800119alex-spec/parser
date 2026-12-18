@@ -148,6 +148,14 @@ class ViewBuilder:
             })
 
         visible = [l for l in out_lessons if l["active"] and not l["deleted"]]
+        room_counts: dict[str, dict[str, Any]] = {}
+        for l in visible:
+            for room in l["rooms"]:
+                item = room_counts.setdefault(room, {"week_counts": {}, "files": set()})
+                item["week_counts"][l["week_start"]] = item["week_counts"].get(l["week_start"], 0) + 1
+                item["files"].add(l["source_title"])
+        rooms = [{"name": name, "week_counts": item["week_counts"], "files": sorted(item["files"])}
+                 for name, item in sorted(room_counts.items(), key=lambda x: x[0].casefold())]
         t_counts: dict[str, dict[str, int]] = {}
         t_files: dict[str, set] = {}
         g_counts: dict[str, dict[str, int]] = {}
@@ -169,7 +177,7 @@ class ViewBuilder:
         groups = [{"code": c, "spec": g_spec.get(c), "week_counts": g_counts.get(c, {}),
                    "files": [k for k in keys if c in groups_src[k]]} for c in sorted(g_spec)]
 
-        return {"cleaned": bool(done), "directory": self._directory(dentries, usage, auto), "files": files, "weeks": weeks, "teachers": teachers, "groups": groups, "lessons": out_lessons,
+        return {"cleaned": bool(done), "directory": self._directory(dentries, usage, auto), "files": files, "weeks": weeks, "teachers": teachers, "groups": groups, "rooms": rooms, "lessons": out_lessons,
                 "conflicts": self._conflicts(lessons, out_lessons, canon, titles), "orphans": [o for o in orphans if not o.get("resolved")], "issues": issues}
 
     @staticmethod
