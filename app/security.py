@@ -122,6 +122,8 @@ def ensure_admin(request: Request, admin_cfg: Any) -> str:
     verdict = admin_access(ip, admin_cfg)
     if verdict == "ok":
         return ip
+    if getattr(admin_cfg, "hide_403_hint", False):
+        raise HTTPException(status_code=403, detail="Доступ запрещён")
     shown = ip or "не определён"
     if verdict == "denied":
         detail = (f"Доступ запрещён: ваш IP {shown} находится в списке "
