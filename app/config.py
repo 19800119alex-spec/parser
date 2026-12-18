@@ -11,6 +11,28 @@ import yaml
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 CONFIG_PATH = Path(os.environ.get("SCHEDULE_CONFIG", BASE_DIR / "config.yaml"))
+WEBDAV_SECRET_PATH = Path("/etc/systemd/system/parser.pass")
+
+
+def _load_webdav_credentials(path: Path = WEBDAV_SECRET_PATH) -> tuple[str, str]:
+    """Читает логин и пароль из одной строки «логин пароль» или из двух строк."""
+    try:
+        lines = [line.rstrip("\\r") for line in path.read_text(encoding="utf-8").splitlines()
+                 if line.strip()]
+    except OSError as exc:
+        raise RuntimeError(f"Не удалось прочитать файл учётных данных WebDAV {path}: {exc}") from exc
+
+    if len(lines) == 1:
+        parts = lines[0].strip().split(None, 1)
+        if len(parts) == 2:
+            return parts[0], parts[1]
+    elif len(lines) == 2 and lines[0].strip():
+        return lines[0].strip(), lines[1]
+
+    raise RuntimeError(
+        f"Неверный формат {path}: ожидается одна строка «логин пароль» "
+        "или две строки (логин и пароль отдельно)"
+    )
 
 
 @dataclass
@@ -87,10 +109,11 @@ def load_config(path: Path | None = None) -> AppConfig:
         wd_raw = raw.get("webdav") or {}
         webdav = None
         if wd_raw.get("hostname"):
+            login, password = _load_webdav_credentials()
             webdav = WebDavConfig(
                 hostname=str(wd_raw["hostname"]).rstrip("/"),
-                login=str(wd_raw.get("login", "")),
-                password=str(wd_raw.get("password", "")),
+                login=login,
+                password=password,
                 root=str(wd_raw.get("root", "")),
             )
         local_dir = Path(raw.get("local_dir", "data"))
