@@ -1312,6 +1312,14 @@ def api_login(body: LoginBody, request: Request, response: Response) -> dict[str
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from exc
+    # Only members of configured security groups may enter the admin UI.
+    allowed_groups = {
+        str(store.cfg.admin.full_access_group or "rasp_wr").casefold()
+    }
+    for schedule in store.cfg.schedules:
+        allowed_groups.update(str(group).casefold() for group in schedule.ad_groups)
+    if not allowed_groups.intersection(str(group).casefold() for group in groups):
+        raise HTTPException(status_code=403, detail="Доступ в админку разрешён только участникам настроенных групп безопасности")
     token = create_session(username, groups, ldap.session_secret)
     response.set_cookie(COOKIE_NAME, token, max_age=ldap.session_ttl, httponly=True,
                         secure=ldap.cookie_secure, samesite="lax", path="/")
