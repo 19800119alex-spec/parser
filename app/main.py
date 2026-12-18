@@ -955,7 +955,7 @@ class DirAdd(BaseModel):
 
 
 @app.post("/api/admin/directory/add", summary="Добавить преподавателей / аудитории в справочник (по одному в строке)",
-          dependencies=[Depends(_require_admin)])
+          dependencies=[Depends(_require_fulltime)])
 def api_admin_directory_add(body: DirAdd, request: Request) -> dict[str, Any]:
     kind = _dir_kind(body.kind)
     ok, errors = _dir_names(kind, body.names)
@@ -976,7 +976,7 @@ class DirItem(BaseModel):
 
 
 @app.post("/api/admin/directory/remove", summary="Удалить из справочника: имя убирается из занятий и списков, файлы его не вернут",
-          dependencies=[Depends(_require_admin)])
+          dependencies=[Depends(_require_fulltime)])
 def api_admin_directory_remove(body: DirItem, request: Request) -> dict[str, Any]:
     kind = _dir_kind(body.kind)
     with store.db.lock:
@@ -1004,7 +1004,7 @@ class DirKind(BaseModel):
 
 
 @app.post("/api/admin/directory/import-unknown", summary="Добавить в справочник всё, что найдено в файлах, но ещё не одобрено",
-          dependencies=[Depends(_require_admin)])
+          dependencies=[Depends(_require_fulltime)])
 def api_admin_directory_import(body: DirKind, request: Request) -> dict[str, Any]:
     kind = _dir_kind(body.kind)
     unknown = view.get()["directory"][kind]["unknown"]
