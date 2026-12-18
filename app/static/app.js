@@ -400,7 +400,7 @@ function lessonHtml(l) {
   const notes = (shownNotes.length
     ? `<ul class="notes">${shownNotes.map((n) => `<li>${linkify(esc(n))}</li>`).join("")}</ul>` : "") + linkHtml;
   let people = "";
-  if (lastSchedule.entity.kind === "group" || lastSchedule.entity.kind === "all") {
+  if (lastSchedule.entity.kind !== "teacher") {
     people = `<div class="lesson-teacher">${esc(l.teachers.join(", "))}</div>`;
   } else {
     const co = l.teachers.filter((t) => t !== lastSchedule.entity.name);
