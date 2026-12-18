@@ -1,8 +1,6 @@
 """Active Directory authentication and signed admin sessions."""
 from __future__ import annotations
 
-import os
-from datetime import timedelta
 from typing import Any
 
 from fastapi import HTTPException, Request
@@ -40,7 +38,6 @@ def authenticate_ad(username: str, password: str, cfg: Any) -> list[str]:
         raise ValueError("Введите доменный логин и пароль")
     try:
         from ldap3 import Connection, Server, Tls, SUBTREE, BASE, NONE
-        from ldap3.core.exceptions import LDAPException
         from ldap3.utils.conv import escape_filter_chars
         import ssl
     except ImportError as exc:
