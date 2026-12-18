@@ -274,8 +274,8 @@ def _entity_lessons(data: dict, w: dict, *, teacher: str | None = None,
         r = next((r for r in data["rooms"] if r["name"].casefold() == room.casefold()), None)
         if r is None:
             raise HTTPException(status_code=404, detail=f"Аудитория «{room}» не найдена ни в одном файле")
-        return {"kind": "room", "name": r["name"], "files": r.get("files")}, \\
-            (lambda l: any(x.casefold() == r["name"].casefold() for x in l["rooms"]))
+        return ({"kind": "room", "name": r["name"], "files": r.get("files")},
+                lambda l: any(x.casefold() == r["name"].casefold() for x in l["rooms"]))
 
     raise HTTPException(status_code=400, detail="Укажите параметр teacher, group или room")
 
