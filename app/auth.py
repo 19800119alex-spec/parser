@@ -70,12 +70,14 @@ def authenticate_ad(username: str, password: str, cfg: Any) -> list[str]:
                 continue
             seen.add(norm)
             conn.search(str(dn), "(objectClass=group)", search_scope=BASE,
-                        attributes=["cn", "memberOf"])
+                        attributes=["cn", "memberOf", "groupType"])
             if not conn.entries:
                 continue
             entry = conn.entries[0]
-            if "cn" in entry:
-                groups.add(str(entry.cn.value).casefold())
+            if "cn" in entry and "groupType" in entry:
+                group_type = int(entry.groupType.value or 0)
+                if group_type & 0x80000000:  # security-enabled AD groups only
+                    groups.add(str(entry.cn.value).casefold())
             if "memberOf" in entry:
                 pending.extend(entry.memberOf.values)
         return sorted(groups)
