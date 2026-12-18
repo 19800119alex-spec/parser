@@ -11,6 +11,7 @@ const els = {
   sourceFile: $("sourceFile"),
   modeTeacher: $("modeTeacher"),
   modeGroup: $("modeGroup"),
+  modeRoom: $("modeRoom"),
   modeNow: $("modeNow"),
   nowField: $("nowField"),
   nowSearch: $("nowSearch"),
@@ -19,6 +20,9 @@ const els = {
   weekField: $("weekField"),
   teacherField: $("teacherField"),
   groupField: $("groupField"),
+  roomField: $("roomField"),
+  roomSelect: $("roomSelect"),
+  roomCount: $("roomCount"),
   teacherSearch: $("teacherSearch"),
   teacherSelect: $("teacherSelect"),
   teacherCount: $("teacherCount"),
@@ -42,7 +46,7 @@ const els = {
 
 let SCHEDULES = [];        // /api/schedules — статусы файлов
 let META = null;           // /api/meta — объединённые данные всех файлов
-let MODE = "teacher";      // "teacher" | "group" | "now"
+let MODE = "teacher";      // "teacher" | "group" | "room" | "now"
 let NOW = null;            // последний ответ /api/now
 let GROUP_OFF = new Set(); // файлы, группы которых скрыты в списке (галочки в строке статусов, только «По группе»)
 const NOW_REFRESH_MS = 60000;   // «Сейчас» обновляется сам раз в минуту
@@ -124,11 +128,12 @@ function fmtDateTime(iso) {
   return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-function entityValue() { return MODE === "now" ? "" : MODE === "teacher" ? els.teacherSelect.value : els.groupSelect.value; }
+function entityValue() { return MODE === "now" ? "" : MODE === "teacher" ? els.teacherSelect.value : MODE === "group" ? els.groupSelect.value : els.roomSelect.value; }
+function roomByName(name) { return META.rooms.find((r) => r.name === name); }
 function entityObj() {
   const v = entityValue();
   if (!v) return null;
-  return MODE === "teacher" ? teacherByName(v) : groupByCode(v);
+  return MODE === "teacher" ? teacherByName(v) : MODE === "group" ? groupByCode(v) : roomByName(v);
 }
 function entityTitle(ent) {
   if (!ent) return "";
@@ -137,7 +142,7 @@ function entityTitle(ent) {
 /* query-параметры (все файлы сразу — schedule не указываем) */
 function scheduleQuery() {
   const p = new URLSearchParams();
-  p.set(MODE === "teacher" ? "teacher" : "group", entityValue());
+  p.set(MODE === "teacher" ? "teacher" : MODE === "group" ? "group" : "room", entityValue());
   p.set("week", els.weekSelect.value);
   return p.toString();
 }
@@ -164,7 +169,7 @@ function renderSourceStatus() {
   const html = SCHEDULES.map((s) => {
     const state = s.state || "ok";
     let bits = state === "ok"
-      ? [`${STATE_LABELS.ok} ${fmtDateTime(s.last_updated)}`]
+      ? [`${esc(s.title)} ${STATE_LABELS.ok} ${fmtDateTime(s.last_updated)}`]
       : [`${esc(s.title)} · ${STATE_LABELS[state] || state}`, ...(s.last_updated ? [fmtDateTime(s.last_updated)] : [])];
     let chip = `<span class="file-chip ${state}" title="${esc(s.message || "")}">` +
       `<span class="dot"></span><span>${bits.join(" · ")}</span>`;
@@ -185,6 +190,15 @@ function fillTeachers() {
   const n = META.teachers.length;
   els.teacherCount.textContent =
     `${n} ${plural(n, "преподаватель", "преподавателя", "преподавателей")} во всех файлах`;
+}
+function fillRooms(keep) {
+  const sel = keep !== undefined ? keep : els.roomSelect.value;
+  const rooms = META.rooms || [];
+  els.roomSelect.innerHTML = '<option value="">— выберите аудиторию —</option>' +
+    rooms.map((r) => '<option value="' + esc(r.name) + '">' + esc(r.name) + '</option>').join("");
+  if (sel && rooms.some((r) => r.name === sel)) els.roomSelect.value = sel;
+  const n = rooms.length;
+  els.roomCount.textContent = n + " " + plural(n, "аудитория", "аудитории", "аудиторий") + " во всех файлах";
 }
 function fillGroups(keep) {
   // выбранная группа остаётся в списке, даже если её файл отключён галочкой — чтобы выбор не «пропадал»
@@ -257,9 +271,11 @@ function setMode(mode, silent) {
   MODE = mode;
   els.modeTeacher.classList.toggle("active", mode === "teacher");
   els.modeGroup.classList.toggle("active", mode === "group");
+  els.modeRoom.classList.toggle("active", mode === "room");
   els.modeNow.classList.toggle("active", mode === "now");
   els.teacherField.hidden = mode !== "teacher";
   els.groupField.hidden = mode !== "group";
+  els.roomField.hidden = mode !== "room";
   els.nowField.hidden = mode !== "now";
   els.weekField.hidden = mode === "now";
   els.grid.classList.toggle("now-mode", mode === "now");
@@ -386,7 +402,7 @@ function lessonHtml(l) {
   const notes = (shownNotes.length
     ? `<ul class="notes">${shownNotes.map((n) => `<li>${linkify(esc(n))}</li>`).join("")}</ul>` : "") + linkHtml;
   let people = "";
-  if (lastSchedule.entity.kind === "group" || lastSchedule.entity.kind === "all") {
+  if (lastSchedule.entity.kind === "group" || lastSchedule.entity.kind === "room" || lastSchedule.entity.kind === "all") {
     people = `<div class="lesson-teacher">${esc(l.teachers.join(", "))}</div>`;
   } else {
     const co = l.teachers.filter((t) => t !== lastSchedule.entity.name);
@@ -465,8 +481,8 @@ function showEmpty(data) {
   const ent = entityObj();
   const counts = ent ? ent.week_counts : {};
   const withLessons = META.weeks.filter((w) => counts[w.id] > 0);
-  const who = data.entity.kind === "group"
-    ? `У группы ${data.entity.code}` : `У преподавателя ${data.entity.name}`;
+  const who = data.entity.kind === "group" ? `У группы ${data.entity.code}`
+    : data.entity.kind === "room" ? `В аудитории ${data.entity.name}` : `У преподавателя ${data.entity.name}`;
   els.emptyText.textContent =
     `${who} нет занятий на неделе ${data.week.number} (${fmtRange(data.week.start, data.week.end)}).`;
   const next = withLessons.find((w) => w.start > data.week.end) || withLessons[0];
@@ -543,7 +559,7 @@ function loadPrefs() {
 function savePrefs() {
   try {
     localStorage.setItem(PREFS_KEY, JSON.stringify({
-      mode: MODE, teacher: els.teacherSelect.value, group: els.groupSelect.value, nowSelf: els.nowSelf.checked,
+      mode: MODE, teacher: els.teacherSelect.value, group: els.groupSelect.value, room: els.roomSelect.value, nowSelf: els.nowSelf.checked,
       groupOff: [...GROUP_OFF],
     }));
   } catch (_) { /* хранилище недоступно (приватный режим, iframe) — просто не запоминаем */ }
@@ -553,9 +569,9 @@ function syncUrl() {
   try {
     const p = new URLSearchParams();
     const cur = new URLSearchParams(location.search);
-    if (MODE === "group" || MODE === "now") p.set("mode", MODE);
+    if (MODE !== "teacher") p.set("mode", MODE);
     const v = entityValue();
-    if (v) p.set(MODE === "teacher" ? "teacher" : "group", v);
+    if (v) p.set(MODE === "teacher" ? "teacher" : MODE === "group" ? "group" : "room", v);
     if (MODE !== "now" && els.weekSelect.value) p.set("week", els.weekSelect.value);
     for (const k of ["date", "time"]) if (cur.get(k)) p.set(k, cur.get(k));   // служебные параметры проверки «Сейчас»
     const qs = p.toString();
@@ -578,6 +594,7 @@ async function loadSchedules() {
 async function loadMeta(preserve) {
   const prevTeacher = els.teacherSelect.value;
   const prevGroup = els.groupSelect.value;
+  const prevRoom = els.roomSelect.value;
   const prevWeek = els.weekSelect.value;
   const resp = await fetch("/api/meta");
   if (!resp.ok) {
@@ -596,10 +613,12 @@ async function loadMeta(preserve) {
     `Данные обновляются автоматически при изменении файлов на сервере.`;
   fillTeachers();
   fillGroups();
+  fillRooms();
   renderSourceStatus();
   if (preserve) {
     if (prevTeacher && teacherByName(prevTeacher)) els.teacherSelect.value = prevTeacher;
     if (prevGroup && groupByCode(prevGroup)) els.groupSelect.value = prevGroup;
+    if (prevRoom && roomByName(prevRoom)) els.roomSelect.value = prevRoom;
   }
   const keepWeek = preserve && prevWeek && weekById(prevWeek) ? prevWeek : null;
   fillWeeks(keepWeek);
@@ -658,17 +677,19 @@ async function init() {
   const params = new URLSearchParams(location.search);
   const pWeek = params.get("week");
   // ссылка с параметрами важнее сохранённого выбора; иначе берём то, что человек выбирал в прошлый раз
-  const fromUrl = ["mode", "teacher", "group"].some((k) => params.has(k));
+  const fromUrl = ["mode", "teacher", "group", "room"].some((k) => params.has(k));
   const prefs = loadPrefs();
   GROUP_OFF = new Set(Array.isArray(prefs.groupOff) ? prefs.groupOff : []);
-  const src = fromUrl ? { mode: params.get("mode"), teacher: params.get("teacher"), group: params.get("group") } : prefs;
+  const src = fromUrl ? { mode: params.get("mode"), teacher: params.get("teacher"), group: params.get("group"), room: params.get("room") } : prefs;
   const teacherOk = !!(src.teacher && teacherByName(src.teacher));
   const groupOk = !!(src.group && groupByCode(src.group));
+  const roomOk = !!(src.room && roomByName(src.room));
   if (teacherOk) els.teacherSelect.value = src.teacher;
   if (groupOk) { fillGroups(src.group); els.groupSelect.value = src.group; }
+  if (roomOk) els.roomSelect.value = src.room;
   els.nowSelf.checked = !!prefs.nowSelf;
   let mode = src.mode;
-  if (!["teacher", "group", "now"].includes(mode)) mode = groupOk && !teacherOk ? "group" : "teacher";
+  if (!["teacher", "group", "room", "now"].includes(mode)) mode = roomOk && !teacherOk && !groupOk ? "room" : groupOk && !teacherOk ? "group" : "teacher";
   setMode(mode, true);
   fillWeeks(pWeek && weekById(pWeek) ? pWeek : null);
   syncUrl();
@@ -676,9 +697,11 @@ async function init() {
   els.teacherSearch.addEventListener("input", filterTeachers);
   els.teacherSelect.addEventListener("change", onEntityChange);
   els.groupSelect.addEventListener("change", onEntityChange);
+  els.roomSelect.addEventListener("change", onEntityChange);
   els.weekSelect.addEventListener("change", onWeekChange);
   els.modeTeacher.addEventListener("click", () => setMode("teacher"));
   els.modeGroup.addEventListener("click", () => setMode("group"));
+  els.modeRoom.addEventListener("click", () => setMode("room"));
   els.modeNow.addEventListener("click", () => { setMode("now"); syncUrl(); });
   els.sourceStatus.addEventListener("change", (e) => {
     const cb = e.target.closest("input[data-src]");
