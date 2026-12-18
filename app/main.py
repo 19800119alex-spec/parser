@@ -47,6 +47,7 @@ from sched2 import db as D, effective as E, xlsx_patch as XP
 from .conflicts import attach_conflicts, norm_teacher_key, public_conflicts
 from .security import admin_access, client_ip, ensure_admin
 from .store import ScheduleStore
+from .webdav import check_credentials
 from .view import ViewBuilder
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -62,6 +63,11 @@ view: ViewBuilder | None = None
 async def lifespan(app: FastAPI):
     global store, view
     cfg = load_config(CONFIG_PATH)
+    if cfg.webdav and cfg.schedules:
+        try:
+            await asyncio.to_thread(check_credentials, cfg.webdav, cfg.schedules[0].path)
+        except PermissionError as exc:
+            raise RuntimeError(str(exc)) from None
     hidden.init(CONFIG_PATH.parent / "hidden_conflicts.json")  # «больше не показывать»
     store = ScheduleStore(cfg)
     view = ViewBuilder(store)
