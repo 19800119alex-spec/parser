@@ -1,0 +1,16 @@
+id: siz
+title: ШКИЗ
+detect: {text_regex: 'Школа|ШКИЗ|программ', cells: 'A1:A2'}
+sheets: {include: '.*'}
+layout:
+  kind: time_blocks                     # блоки начинаются со строки с временем «16.00 - 16.45»
+  time_label_cols: [A, N, P]            # колонки с подписями времени; для колонки группы берётся ближайшая слева
+  label_regex: '^\s*\d{1,2}[:.]\d{2}\s*[-–—]\s*\d{1,2}[:.]\d{2}\s*$'
+  day_row: {name_col: A, date_col: B}   # строка дня: A — день недели, B — дата
+groups:
+  header_regex: '^Группа\s+(?P<code>\S+)'
+week:
+  start:
+    - {day_dates: true}                 # неделя берётся из дат в строках дней
+  parity: none
+notices: {wide_merged: true, min_width: 3}

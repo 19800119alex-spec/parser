@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+# данные и локальные настройки — не в репозиторий
+data/
+*.db
+*.db-journal
+config_local.yaml
+hidden_conflicts.json
+.webdav_state.json
+config.yaml

@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Расписание преподавателя и групп</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%93%85%3C/text%3E%3C/svg%3E">
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></svg>
+        </span>
+        <div>
+          <h1>Расписание преподавателя и групп</h1>
+          <p class="subtitle">Все файлы расписания сразу · источники: <span id="sourceFile">—</span></p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="exportBtn" class="btn btn-ghost" type="button" disabled title="Скачать расписание в Excel">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Excel
+        </button>
+        <button id="printBtn" class="btn btn-ghost" type="button" disabled title="Печать расписания">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+          Печать
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="controls card" aria-label="Выбор преподавателя или группы и недели">
+      <div class="mode-toggle" role="group" aria-label="Режим расписания">
+        <button id="modeTeacher" class="mode-btn active" type="button">По преподавателю</button>
+        <button id="modeGroup" class="mode-btn" type="button">По группе</button>
+        <button id="modeNow" class="mode-btn" type="button" title="Занятия на сегодня у всех преподавателей и групп, без уже закончившихся">Сейчас</button>
+      </div>
+      <div class="field field-teacher" id="teacherField">
+        <label for="teacherSearch">Преподаватель</label>
+        <input id="teacherSearch" type="search" placeholder="Поиск по фамилии…" autocomplete="off">
+        <select id="teacherSelect" size="1">
+          <option value="" selected>— выберите преподавателя —</option>
+        </select>
+        <span class="hint" id="teacherCount"></span>
+      </div>
+      <div class="field field-group" id="groupField" hidden>
+        <label for="groupSelect">Группа</label>
+        <select id="groupSelect" size="1">
+          <option value="" selected>— выберите группу —</option>
+        </select>
+        <span class="hint" id="groupCount"></span>
+      </div>
+      <div class="field field-now" id="nowField" hidden>
+        <label for="nowSearch">Фильтр</label>
+        <input id="nowSearch" type="search" placeholder="Преподаватель, группа, аудитория, предмет…" autocomplete="off">
+        <label class="now-check"><input id="nowSelf" type="checkbox"> и самостоятельные занятия</label>
+        <span class="hint" id="nowHint"></span>
+      </div>
+      <div class="field field-week" id="weekField">
+        <label for="weekSelect">Неделя</label>
+        <select id="weekSelect"></select>
+        <span class="hint" id="weekHint"></span>
+      </div>
+    </section>
+
+    <div id="sourceStatus" class="source-status" hidden></div>
+
+    <div id="errorBox" class="banner banner-error" hidden></div>
+
+    <section id="summary" class="summary card" hidden aria-live="polite"></section>
+
+    <section id="placeholder" class="placeholder card">
+      <div class="placeholder-icon" aria-hidden="true">
+        <svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      </div>
+      <h2>Выберите преподавателя или группу и неделю</h2>
+      <p>Преподаватель ищется сразу по всем файлам расписания (очное и заочное) —
+        файл выбирать не нужно. Кнопки выше переключают режим «по преподавателю» / «по группе».</p>
+    </section>
+
+    <section id="emptyState" class="placeholder card" hidden>
+      <div class="placeholder-icon" aria-hidden="true">🗓️</div>
+      <h2>На этой неделе занятий нет</h2>
+      <p id="emptyText"></p>
+      <button id="jumpWeekBtn" class="btn btn-primary" type="button" hidden></button>
+    </section>
+
+    <div id="loader" class="loader" hidden><div class="spinner"></div> Загрузка расписания…</div>
+
+    <section id="grid" class="grid" aria-live="polite"></section>
+
+    <footer class="footer">
+      <span id="footerInfo"></span>
+      ·
+      <a href="/admin" class="admin-link" title="Конфликты за все недели (доступ по IP)">панель администратора</a>
+    </footer>
+  </main>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
