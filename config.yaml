@@ -80,7 +80,7 @@ admin:
   trust_proxy: false
   hide_403_hint: true
   # Группа с полными правами: может править все файлы и справочники.
-  full_access_group: "fulltime"
+  full_access_group: "rasp_wr"
 
 # Active Directory по LDAPS (636). Секрет подписи cookie задаётся через ADMIN_SESSION_SECRET.
 # AD_LDAP_HOST / AD_LDAP_PORT / AD_BASE_DN можно переопределить переменными окружения.
