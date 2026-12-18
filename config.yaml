@@ -79,6 +79,21 @@ admin:
   # и т.п.), который передаёт реальный IP клиента в X-Forwarded-For
   trust_proxy: false
   hide_403_hint: true
+  # Группа с полными правами: может править все файлы и справочники.
+  full_access_group: "fulltime"
+
+# Active Directory по LDAPS (636). Секрет подписи cookie задаётся через ADMIN_SESSION_SECRET.
+# AD_LDAP_HOST / AD_LDAP_PORT / AD_BASE_DN можно переопределить переменными окружения.
+ldap:
+  host: ""                 # например dc01.example.local; сертификат LDAPS должен доверяться ОС
+  port: 636
+  base_dn: ""              # например DC=example,DC=local
+  user_search_base: ""     # пусто = base_dn
+  user_bind_format: "{username}"  # например {username}@example.local или EXAMPLE\\{username}
+  validate_cert: true
+  timeout: 8
+  session_ttl: 28800       # 8 часов
+  cookie_secure: true      # false только для локального тестирования без HTTPS
 # Список расписаний. key — внутренний идентификатор (используется в API),
 # path — путь на NAS относительно webdav.root, local_name — имя файла локально.
 # ВАЖНО: приложение объединяет все файлы в один список (преподаватель ищет
@@ -92,12 +107,14 @@ schedules:
     title: "Студ.—очное"
     path: "Студенты/очное.xlsx"
     local_name: "студенты_очное.xlsx"
+    ad_groups: ["rasp_wr"]
 
   - key: "students_parttime"
     title: "Студ.—заочное"
     path: "Студенты/Заочное.xlsx"
     local_name: "студенты_заочное.xlsx"
     parser: "parttime"
+    ad_groups: ["rasp_stud"]
 
   - key: "siz"
     title: "ШКИЗ"
