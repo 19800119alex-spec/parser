@@ -640,7 +640,7 @@ def _audit(request: Request, action: str, source: str | None = None,
         store.db.conn.commit()
 
 
-@app.get("/api/admin/audit", dependencies=[Depends(_require_fulltime)])
+@app.get("/api/admin/audit", dependencies=[Depends(_require_admin)])
 def api_admin_audit(limit: int = 200) -> dict[str, Any]:
     with store.db.lock:
         rows = [dict(r) for r in store.db.conn.execute(
