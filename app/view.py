@@ -168,8 +168,14 @@ class ViewBuilder:
         teachers.sort(key=lambda t: t["name"].replace("Ё", "Е"))
         groups = [{"code": c, "spec": g_spec.get(c), "week_counts": g_counts.get(c, {}),
                    "files": [k for k in keys if c in groups_src[k]]} for c in sorted(g_spec)]
+        room_files: dict[str, set[str]] = {}
+        for lesson in out_lessons:
+            for room in lesson["rooms"]:
+                room_files.setdefault(room, set()).add(lesson["source_key"])
+        rooms = [{"name": name, "files": sorted(src)} for name, src in
+                 sorted(room_files.items(), key=lambda item: item[0].casefold())]
 
-        return {"cleaned": bool(done), "directory": self._directory(dentries, usage, auto), "files": files, "weeks": weeks, "teachers": teachers, "groups": groups, "lessons": out_lessons,
+        return {"cleaned": bool(done), "directory": self._directory(dentries, usage, auto), "files": files, "weeks": weeks, "teachers": teachers, "groups": groups, "rooms": rooms, "lessons": out_lessons,
                 "conflicts": self._conflicts(lessons, out_lessons, canon, titles), "orphans": [o for o in orphans if not o.get("resolved")], "issues": issues}
 
     @staticmethod
