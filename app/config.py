@@ -76,7 +76,7 @@ class AdminConfig:
     # Чёрный список: сильнее allowed_ips (запрет даже для адреса из разрешённой подсети).
     deny: list[str] = field(default_factory=list)
     hide_403_hint: bool = False  # скрыть IP и инструкции на странице 403
-    full_access_group: str = "fulltime"
+    full_access_group: str = "rasp_wr"
 
 
 @dataclass
@@ -165,7 +165,7 @@ def load_config(path: Path | None = None) -> AppConfig:
                   for x in (adm_raw.get("deny") or [])
                   if str(x).strip()],
             hide_403_hint=bool(adm_raw.get("hide_403_hint", False)),
-            full_access_group=str(adm_raw.get("full_access_group", "fulltime")).strip().casefold(),
+            full_access_group=str(adm_raw.get("full_access_group", "rasp_wr")).strip().casefold(),
         )
 
         ldap_raw = raw.get("ldap") or {}
