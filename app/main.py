@@ -410,6 +410,7 @@ def api_export(
     week: str = Query(...),
     teacher: str | None = Query(None),
     group: str | None = Query(None),
+    room: str | None = Query(None),
     schedule: str | None = Query(None),
 ) -> Any:
     import io
@@ -422,10 +423,10 @@ def api_export(
 
     data = _resolve_view(schedule)
     key = _resolve_key(schedule)
-    sched = _build_schedule(data, week, teacher=teacher, group=group)
+    sched = _build_schedule(data, week, teacher=teacher, group=group, room=room)
     w = sched["week"]
     ent = sched["entity"]
-    title = ent["name"] if ent["kind"] == "teacher" else ent["code"]
+    title = ent["name"] if ent["kind"] in ("teacher", "room") else ent["code"]
     sch_title = (store.entry(key)["cfg"].title if key
                  else " + ".join(f["short"] for f in data["files"]))
 
