@@ -150,7 +150,7 @@ function showToast(msg) {
 }
 
 /* ---------------- статус источников ---------------- */
-const STATE_LABELS = { ok: "актуально", stale: "локальная копия", error: "ошибка", pending: "загрузка…" };
+const STATE_LABELS = { ok: "OK", stale: "локальная копия", error: "ошибка", pending: "загрузка…" };
 
 /* фильтр списка групп по файлам: включён в config.yaml (ui.group_source_filter), нужен только при 2+ файлах и только в «По группе» */
 function groupFilterOn() {
@@ -163,8 +163,9 @@ function renderSourceStatus() {
   const withBoxes = groupFilterOn();
   const html = SCHEDULES.map((s) => {
     const state = s.state || "ok";
-    let bits = [`${esc(s.title)} · ${STATE_LABELS[state] || state}`];
-    if (s.last_updated) bits.push(`обновлено ${fmtDateTime(s.last_updated)}`);
+    let bits = state === "ok"
+      ? [`${STATE_LABELS.ok} ${fmtDateTime(s.last_updated)}`]
+      : [`${esc(s.title)} · ${STATE_LABELS[state] || state}`, ...(s.last_updated ? [fmtDateTime(s.last_updated)] : [])];
     let chip = `<span class="file-chip ${state}" title="${esc(s.message || "")}">` +
       `<span class="dot"></span><span>${bits.join(" · ")}</span>`;
     if (s.message) chip += `<span class="msg">${esc(s.message)}</span>`;
