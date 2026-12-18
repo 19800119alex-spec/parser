@@ -26,6 +26,7 @@ const els = {
   footerInfo: $("footerInfo"),
   reloadBtn: $("reloadBtn"),
   toast: $("toast"),
+  logoutBtn: $("logoutBtn"),
 };
 
 let REPORT = null;          // последний отчёт /api/admin/conflicts
@@ -399,3 +400,7 @@ setInterval(() => {
 
 loadSchedules();
 loadReport();
+
+if (els.logoutBtn) els.logoutBtn.addEventListener("click", async () => {
+  try { await fetch("/api/logout", {method:"POST"}); } finally { location.assign("/login"); }
+});
