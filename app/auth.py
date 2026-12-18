@@ -90,4 +90,6 @@ def authenticate_ad(username: str, password: str, cfg: Any) -> list[str]:
 
 
 def current_user(request: Request, cfg: Any) -> dict[str, Any] | None:
+    if not cfg or not cfg.session_secret:
+        return None
     return read_session(request.cookies.get(COOKIE_NAME), cfg.session_secret, cfg.session_ttl)
