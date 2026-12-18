@@ -283,7 +283,7 @@ def _entity_lessons(data: dict, w: dict, *, teacher: str | None = None,
 def _week_for_entity(data: dict, w: dict, entity: dict) -> dict:
     """Объявления недели (например, про сменную обувь) адресованы студентам: преподавателям их не показываем,
     группе — только из её собственного файла (в других файлах такие же предупреждения могут быть про другое)."""
-    if entity["kind"] == "teacher":
+    if entity["kind"] in ("teacher", "room"):
         return {**w, "notices": []}
     own = {l["source_key"] for l in data["lessons"] if any(g["code"] == entity["code"] for g in l["groups"])}
     notices, seen = [], set()
