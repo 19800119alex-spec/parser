@@ -42,7 +42,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .config import CONFIG_PATH, load_config
-from .auth import COOKIE_NAME, authenticate_ad, create_session, current_user
+from .auth import COOKIE_NAME, authenticate_local, create_session, current_user
 from . import hidden
 from sched2 import db as D, effective as E, xlsx_patch as XP
 
@@ -612,7 +612,7 @@ def _require_fulltime(request: Request) -> str:
 
 
 def _can_edit_source(user: dict, source: str) -> bool:
-    full = (store.cfg.admin.full_access_group or "fulltime").casefold()
+    full = (store.cfg.admin.full_access_group or "rasp_wr").casefold()
     groups = {str(x).casefold() for x in user.get("groups", [])}
     if full in groups:
         return True
@@ -1303,23 +1303,26 @@ class LoginBody(BaseModel):
 def api_login(body: LoginBody, request: Request, response: Response) -> dict[str, Any]:
     ensure_admin(request, store.cfg.admin)
     ldap = store.cfg.ldap
-    if not ldap or not ldap.host or not ldap.base_dn or not ldap.session_secret:
-        raise HTTPException(status_code=503, detail="AD не настроен: проверьте ldap.host, ldap.base_dn и ADMIN_SESSION_SECRET")
+    if not ldap or not ldap.session_secret:
+        raise HTTPException(status_code=503, detail="Не задан ADMIN_SESSION_SECRET для подписи сессии")
     username = body.username.strip()
     try:
-        groups = authenticate_ad(username, body.password, ldap)
+        groups = authenticate_local(username, body.password)
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from exc
-    # Only members of configured security groups may enter the admin UI.
+
+    # Войти могут участники группы полных прав или любой группы,
+    # указанной хотя бы у одного источника в config.yaml.
     allowed_groups = {
         str(store.cfg.admin.full_access_group or "rasp_wr").casefold()
     }
     for schedule in store.cfg.schedules:
         allowed_groups.update(str(group).casefold() for group in schedule.ad_groups)
     if not allowed_groups.intersection(str(group).casefold() for group in groups):
-        raise HTTPException(status_code=403, detail="Доступ в админку разрешён только участникам настроенных групп безопасности")
+        raise HTTPException(status_code=403, detail="Нет доступа к админ-панели")
+
     token = create_session(username, groups, ldap.session_secret)
     response.set_cookie(COOKIE_NAME, token, max_age=ldap.session_ttl, httponly=True,
                         secure=ldap.cookie_secure, samesite="lax", path="/")
