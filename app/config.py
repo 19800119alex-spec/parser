@@ -15,23 +15,28 @@ WEBDAV_SECRET_PATH = Path("/etc/systemd/system/parser.pass")
 
 
 def _load_webdav_credentials(path: Path = WEBDAV_SECRET_PATH) -> tuple[str, str]:
-    """Читает логин и пароль из одной строки «логин пароль» или из двух строк."""
+    """Читает WebDAV-логин и пароль из первой строки parser.pass.
+
+    Остальные строки файла могут содержать локальные учётные записи вида
+    «group: username password» и не участвуют в авторизации WebDAV.
+    """
     try:
-        lines = [line for line in path.read_text(encoding="utf-8-sig").splitlines()
+        lines = [line.strip() for line in path.read_text(encoding="utf-8-sig").splitlines()
                  if line.strip()]
     except OSError as exc:
         raise RuntimeError(f"Не удалось прочитать файл учётных данных WebDAV {path}: {exc}") from exc
 
-    if len(lines) == 1:
-        parts = lines[0].strip().split(None, 1)
-        if len(parts) == 2:
-            return parts[0], parts[1]
-    elif len(lines) == 2 and lines[0].strip():
-        return lines[0].strip(), lines[1]
+    if not lines:
+        raise RuntimeError(f"Файл учётных данных WebDAV {path} пуст")
+    parts = lines[0].split(None, 1)
+    if len(parts) == 2:
+        return parts[0], parts[1]
 
+    # Совместимость со старым форматом: логин и пароль на двух отдельных строках.
+    if len(lines) == 2 and ":" not in lines[1]:
+        return lines[0], lines[1]
     raise RuntimeError(
-        f"Неверный формат {path}: ожидается одна строка «логин пароль» "
-        "или две строки (логин и пароль отдельно)"
+        f"Неверный формат {path}: первая строка должна содержать «логин пароль»"
     )
 
 
