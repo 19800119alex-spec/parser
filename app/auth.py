@@ -1,4 +1,4 @@
-"""Active Directory authentication and signed admin sessions."""
+"""Local parser.pass authentication and signed admin sessions."""
 from __future__ import annotations
 
 from typing import Any
@@ -12,7 +12,7 @@ COOKIE_NAME = "parser_admin"
 
 def _serializer(secret: str) -> URLSafeTimedSerializer:
     if not secret:
-        raise RuntimeError("Не задан ADMIN_SESSION_SECRET")
+        raise RuntimeError("Не задан PARSER_SESSION_SECRET")
     return URLSafeTimedSerializer(secret, salt="parser-admin-session")
 
 
@@ -67,6 +67,7 @@ def authenticate_local(username: str, password: str, path: str = "/etc/systemd/s
     return sorted(matched_groups)
 
 def current_user(request: Request, cfg: Any) -> dict[str, Any] | None:
-    if not cfg or not cfg.session_secret:
+    """Возвращает пользователя из подписанной cookie или None."""
+    if not cfg or not cfg.secret:
         return None
-    return read_session(request.cookies.get(COOKIE_NAME), cfg.session_secret, cfg.session_ttl)
+    return read_session(request.cookies.get(COOKIE_NAME), cfg.secret, cfg.ttl)
