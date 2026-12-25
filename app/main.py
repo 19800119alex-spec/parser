@@ -598,13 +598,13 @@ def _require_admin(request: Request) -> str:
     user = current_user(request, store.cfg.session)
     if not user:
         raise HTTPException(status_code=401, detail="Требуется вход в систему")
-    request.state.ad_user = user
+    request.state.auth_user = user
     return str(user["sub"])
 
 
 def _require_fulltime(request: Request) -> str:
     username = _require_admin(request)
-    user = request.state.ad_user
+    user = request.state.auth_user
     group = (store.cfg.admin.full_access_group or "rasp_wr").casefold()
     if group not in {str(x).casefold() for x in user.get("groups", [])}:
         raise HTTPException(status_code=403, detail="Операция доступна только группе с полными правами")
@@ -1326,7 +1326,7 @@ def api_login(body: LoginBody, request: Request, response: Response) -> dict[str
     token = create_session(username, groups, session.secret)
     response.set_cookie(COOKIE_NAME, token, max_age=session.ttl, httponly=True,
                         secure=session.cookie_secure, samesite="lax", path="/")
-    request.state.ad_user = {"sub": username, "groups": groups}
+    request.state.auth_user = {"sub": username, "groups": groups}
     _audit(request, "login", details={"groups": groups})
     return {"status": "ok", "username": username, "groups": groups}
 
@@ -1335,7 +1335,7 @@ def api_login(body: LoginBody, request: Request, response: Response) -> dict[str
 def api_logout(request: Request, response: Response) -> dict[str, str]:
     user = current_user(request, store.cfg.session)
     if user:
-        request.state.ad_user = user
+        request.state.auth_user = user
         _audit(request, "logout")
     response.delete_cookie(COOKIE_NAME, path="/", httponly=True, secure=store.cfg.session.cookie_secure, samesite="lax")
     return {"status": "ok"}
