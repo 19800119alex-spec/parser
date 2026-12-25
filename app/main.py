@@ -1303,7 +1303,7 @@ class LoginBody(BaseModel):
 def api_login(body: LoginBody, request: Request, response: Response) -> dict[str, Any]:
     ensure_admin(request, store.cfg.admin)
     session = store.cfg.session
-    if not ldap or not session.secret:
+    if not session or not session.secret:
         raise HTTPException(status_code=503, detail="Не задан PARSER_SESSION_SECRET для подписи сессии")
     username = body.username.strip()
     try:
