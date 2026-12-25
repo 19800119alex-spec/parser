@@ -621,14 +621,14 @@ def _can_edit_source(user: dict, source: str) -> bool:
 
 
 def _ensure_source_edit(request: Request, source: str) -> None:
-    user = getattr(request.state, "ad_user", None) or current_user(request, store.cfg.session)
+    user = getattr(request.state, "auth_user", None) or current_user(request, store.cfg.session)
     if not user or not _can_edit_source(user, source):
         raise HTTPException(status_code=403, detail="Нет прав на изменение данных этого файла")
 
 
 def _audit(request: Request, action: str, source: str | None = None,
            object_id: str | int | None = None, details: dict | None = None) -> None:
-    user = getattr(request.state, "ad_user", None) or current_user(request, store.cfg.session) or {}
+    user = getattr(request.state, "auth_user", None) or current_user(request, store.cfg.session) or {}
     username = str(user.get("sub") or "anonymous")
     ip = client_ip(request, store.cfg.admin.trust_proxy)
     with store.db.lock:
@@ -859,9 +859,9 @@ def api_admin_override_set(body: OverrideBody, request: Request) -> dict[str, An
         raise HTTPException(status_code=400, detail=str(e))
     with store.db.lock:
         oid = D.override_set(store.db.conn, cur["source_key"], cur["id"], fields, body.note or "",
-                             str((getattr(request.state, "ad_user", None) or {}).get("sub") or client_ip(request, store.cfg.admin.trust_proxy)), expected)
+                             str((getattr(request.state, "auth_user", None) or {}).get("sub") or client_ip(request, store.cfg.admin.trust_proxy)), expected)
         # имя, которое администратор вписал сам, должно быть и в справочнике (иначе при строгом режиме или после «удаления» оно бы пропало)
-        user = getattr(request.state, "ad_user", {})
+        user = getattr(request.state, "auth_user", {})
         full_group = (store.cfg.admin.full_access_group or "rasp_wr").casefold()
         if full_group in {str(x).casefold() for x in user.get("groups", [])}:
             for t in fields.get("teachers", []):
