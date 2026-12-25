@@ -593,11 +593,11 @@ def _admin_report() -> dict[str, Any]:
 
 
 def _require_admin(request: Request) -> str:
-    """IP allowlist remains mandatory; an AD session is additionally required."""
+    """IP allowlist remains mandatory; a valid local parser.pass session is required."""
     ensure_admin(request, store.cfg.admin)
     user = current_user(request, store.cfg.ldap)
     if not user:
-        raise HTTPException(status_code=401, detail="Требуется вход через Active Directory")
+        raise HTTPException(status_code=401, detail="Требуется вход в систему")
     request.state.ad_user = user
     return str(user["sub"])
 
