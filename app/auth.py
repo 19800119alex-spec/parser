@@ -32,61 +32,39 @@ def read_session(token: str | None, secret: str, max_age: int) -> dict[str, Any]
         return None
 
 
-def authenticate_ad(username: str, password: str, cfg: Any) -> list[str]:
-    """Bind as the user over LDAPS, then collect direct and nested AD group CNs."""
+def authenticate_local(username: str, password: str, path: str = "/etc/systemd/system/parser.pass") -> list[str]:
+    """Проверяет локальную учётную запись из parser.pass.
+
+    Первая строка файла зарезервирована для WebDAV. Далее идут строки
+    «group: username password». Один пользователь может состоять в нескольких группах.
+    """
+    import hmac
+    from pathlib import Path
+
+    username = str(username or "").strip()
     if not username or not password:
-        raise ValueError("Введите доменный логин и пароль")
+        raise ValueError("Введите логин и пароль")
     try:
-        from ldap3 import Connection, Server, Tls, SUBTREE, BASE, NONE
-        from ldap3.utils.conv import escape_filter_chars
-        import ssl
-    except ImportError as exc:
-        raise RuntimeError("Не установлена библиотека ldap3") from exc
+        lines = [line.strip() for line in Path(path).read_text(encoding="utf-8-sig").splitlines()]
+    except OSError as exc:
+        raise RuntimeError("Не удалось прочитать файл локальных учётных записей") from exc
 
-    server = Server(cfg.host, port=cfg.port, use_ssl=True,
-                    tls=Tls(validate=ssl.CERT_REQUIRED if cfg.validate_cert else ssl.CERT_NONE),
-                    get_info=NONE, connect_timeout=cfg.timeout)
-    bind_name = cfg.user_bind_format.format(username=username)
-    conn = None
-    try:
-        conn = Connection(server, user=bind_name, password=password, auto_bind=True,
-                          receive_timeout=cfg.timeout, raise_exceptions=True)
-        login_filter = f"(&(objectCategory=person)(objectClass=user)(sAMAccountName={escape_filter_chars(username.split(chr(92))[-1].split('@')[0])}))"
-        conn.search(cfg.user_search_base or cfg.base_dn, login_filter, search_scope=SUBTREE,
-                    attributes=["distinguishedName", "memberOf", "sAMAccountName"])
-        if len(conn.entries) != 1:
-            raise ValueError("Не удалось однозначно определить доменную учётную запись")
-        user = conn.entries[0]
-        groups: set[str] = set()
-        pending = list(user.memberOf.values) if "memberOf" in user else []
-        seen: set[str] = set()
-        while pending:
-            dn = pending.pop()
-            norm = str(dn).casefold()
-            if norm in seen:
-                continue
-            seen.add(norm)
-            conn.search(str(dn), "(objectClass=group)", search_scope=BASE,
-                        attributes=["cn", "memberOf", "groupType"])
-            if not conn.entries:
-                continue
-            entry = conn.entries[0]
-            if "cn" in entry and "groupType" in entry:
-                group_type = int(entry.groupType.value or 0)
-                if group_type & 0x80000000:  # security-enabled AD groups only
-                    groups.add(str(entry.cn.value).casefold())
-            if "memberOf" in entry:
-                pending.extend(entry.memberOf.values)
-        return sorted(groups)
-    except ValueError:
-        raise
-    except Exception as exc:
-        # Never expose LDAP diagnostics: they may contain server/user details.
-        raise ValueError("Неверный логин/пароль или Active Directory недоступен") from exc
-    finally:
-        if conn is not None:
-            conn.unbind()
+    matched_groups: set[str] = set()
+    for line in lines[1:]:  # первая строка — учётная запись WebDAV, не пользователь админки
+        if not line or line.startswith("#") or ":" not in line:
+            continue
+        group, _, credentials = line.partition(":")
+        parts = credentials.strip().split(None, 1)
+        if len(parts) != 2:
+            continue
+        login, stored_password = parts
+        if login.casefold() == username.casefold() and hmac.compare_digest(stored_password, password):
+            if group.strip():
+                matched_groups.add(group.strip().casefold())
 
+    if not matched_groups:
+        raise ValueError("Неверный логин или пароль")
+    return sorted(matched_groups)
 
 def current_user(request: Request, cfg: Any) -> dict[str, Any] | None:
     if not cfg or not cfg.session_secret:
