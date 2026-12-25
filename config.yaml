@@ -82,18 +82,11 @@ admin:
   # Группа с полными правами: может править все файлы и справочники.
   full_access_group: "rasp_wr"
 
-# Active Directory по LDAPS (636). Секрет подписи cookie задаётся через ADMIN_SESSION_SECRET.
-# AD_LDAP_HOST / AD_LDAP_PORT / AD_BASE_DN можно переопределить переменными окружения.
-ldap:
-  host: "ad5"              # контроллер домена; имя должно разрешаться на сервере приложения
-  port: 636
-  base_dn: "DC=d2,DC=kpi"
-  user_search_base: ""     # пусто = base_dn
-  user_bind_format: "{username}@d2.kpi"
-  validate_cert: true
-  timeout: 8
-  session_ttl: 28800       # 8 часов
-  cookie_secure: false     # админка доступна только из разрешённой локальной IP-сети; HTTPS не используется
+# Подпись локальной сессии админки. Секрет задаётся через PARSER_SESSION_SECRET.
+session:
+  ttl: 28800               # 8 часов
+  cookie_secure: false     # true при работе через HTTPS
+
 # Список расписаний. key — внутренний идентификатор (используется в API),
 # path — путь на NAS относительно webdav.root, local_name — имя файла локально.
 # ВАЖНО: приложение объединяет все файлы в один список (преподаватель ищет
