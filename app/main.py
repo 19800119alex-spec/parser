@@ -595,7 +595,7 @@ def _admin_report() -> dict[str, Any]:
 def _require_admin(request: Request) -> str:
     """IP allowlist remains mandatory; a valid local parser.pass session is required."""
     ensure_admin(request, store.cfg.admin)
-    user = current_user(request, store.cfg.ldap)
+    user = current_user(request, store.cfg.session)
     if not user:
         raise HTTPException(status_code=401, detail="Требуется вход в систему")
     request.state.ad_user = user
@@ -621,14 +621,14 @@ def _can_edit_source(user: dict, source: str) -> bool:
 
 
 def _ensure_source_edit(request: Request, source: str) -> None:
-    user = getattr(request.state, "ad_user", None) or current_user(request, store.cfg.ldap)
+    user = getattr(request.state, "ad_user", None) or current_user(request, store.cfg.session)
     if not user or not _can_edit_source(user, source):
         raise HTTPException(status_code=403, detail="Нет прав на изменение данных этого файла")
 
 
 def _audit(request: Request, action: str, source: str | None = None,
            object_id: str | int | None = None, details: dict | None = None) -> None:
-    user = getattr(request.state, "ad_user", None) or current_user(request, store.cfg.ldap) or {}
+    user = getattr(request.state, "ad_user", None) or current_user(request, store.cfg.session) or {}
     username = str(user.get("sub") or "anonymous")
     ip = client_ip(request, store.cfg.admin.trust_proxy)
     with store.db.lock:
@@ -1287,7 +1287,7 @@ def login_page(request: Request) -> Response:
     except HTTPException:
         return HTMLResponse(_forbidden_html(client_ip(request, store.cfg.admin.trust_proxy),
                                             hide_hint=bool(getattr(store.cfg.admin, "hide_403_hint", False))), status_code=403)
-    user = current_user(request, store.cfg.ldap)
+    user = current_user(request, store.cfg.session)
     if user:
         return RedirectResponse("/admin", status_code=303)
     return Response(_html_page("login.html"), media_type="text/html; charset=utf-8",
@@ -1302,9 +1302,9 @@ class LoginBody(BaseModel):
 @app.post("/api/login", include_in_schema=False)
 def api_login(body: LoginBody, request: Request, response: Response) -> dict[str, Any]:
     ensure_admin(request, store.cfg.admin)
-    ldap = store.cfg.ldap
-    if not ldap or not ldap.session_secret:
-        raise HTTPException(status_code=503, detail="Не задан ADMIN_SESSION_SECRET для подписи сессии")
+    session = store.cfg.session
+    if not ldap or not session.secret:
+        raise HTTPException(status_code=503, detail="Не задан PARSER_SESSION_SECRET для подписи сессии")
     username = body.username.strip()
     try:
         groups = authenticate_local(username, body.password)
@@ -1323,9 +1323,9 @@ def api_login(body: LoginBody, request: Request, response: Response) -> dict[str
     if not allowed_groups.intersection(str(group).casefold() for group in groups):
         raise HTTPException(status_code=403, detail="Нет доступа к админ-панели")
 
-    token = create_session(username, groups, ldap.session_secret)
-    response.set_cookie(COOKIE_NAME, token, max_age=ldap.session_ttl, httponly=True,
-                        secure=ldap.cookie_secure, samesite="lax", path="/")
+    token = create_session(username, groups, session.secret)
+    response.set_cookie(COOKIE_NAME, token, max_age=session.ttl, httponly=True,
+                        secure=session.cookie_secure, samesite="lax", path="/")
     request.state.ad_user = {"sub": username, "groups": groups}
     _audit(request, "login", details={"groups": groups})
     return {"status": "ok", "username": username, "groups": groups}
@@ -1333,11 +1333,11 @@ def api_login(body: LoginBody, request: Request, response: Response) -> dict[str
 
 @app.post("/api/logout", include_in_schema=False)
 def api_logout(request: Request, response: Response) -> dict[str, str]:
-    user = current_user(request, store.cfg.ldap)
+    user = current_user(request, store.cfg.session)
     if user:
         request.state.ad_user = user
         _audit(request, "logout")
-    response.delete_cookie(COOKIE_NAME, path="/", httponly=True, secure=store.cfg.ldap.cookie_secure, samesite="lax")
+    response.delete_cookie(COOKIE_NAME, path="/", httponly=True, secure=store.cfg.session.cookie_secure, samesite="lax")
     return {"status": "ok"}
 
 
@@ -1349,7 +1349,7 @@ def admin_page(request: Request) -> Response:
         return HTMLResponse(_forbidden_html(ip, denied=(verdict == "denied"),
                                             hide_hint=bool(getattr(store.cfg.admin, "hide_403_hint", False))), status_code=403,
                             headers={"Cache-Control": "no-cache"})
-    if not current_user(request, store.cfg.ldap):
+    if not current_user(request, store.cfg.session):
         return RedirectResponse("/login", status_code=303)
     return Response(_html_page("admin.html"), media_type="text/html; charset=utf-8",
                     headers={"Cache-Control": "no-cache"})
