@@ -55,7 +55,7 @@ class ScheduleConfig:
     path: str           # путь на NAS относительно webdav.root
     local_name: str     # имя файла в local_dir
     parser: str = "auto"  # id профиля из profiles/*.yaml или auto (определить по шапке файла)
-    ad_groups: list[str] = field(default_factory=list)  # группы AD, которым разрешено редактировать этот источник
+    ad_groups: list[str] = field(default_factory=list)  # группы пользователей, которым разрешено редактировать этот источник
 
 
 @dataclass
