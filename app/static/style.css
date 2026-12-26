@@ -206,14 +206,14 @@ body {
 /* ---------- карточка занятия ---------- */
 .lesson {
   border: 1px solid var(--line);
-  border-left: 4px solid #b9c3d8;
+  border-left: 4px solid var(--lesson-accent, #b9c3d8);
   border-radius: 10px;
   padding: 11px 13px;
   background: #fff;
 }
-.lesson.t-lecture { border-left-color: var(--lecture); }
-.lesson.t-practice { border-left-color: var(--practice); }
-.lesson.t-lab { border-left-color: var(--lab); }
+.lesson.t-lecture { border-left-color: var(--lesson-accent, var(--lecture)); }
+.lesson.t-practice { border-left-color: var(--lesson-accent, var(--practice)); }
+.lesson.t-lab { border-left-color: var(--lesson-accent, var(--lab)); }
 .lesson-top { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .lesson-time { font-weight: 800; font-size: 15.5px; font-variant-numeric: tabular-nums; }
 .lesson-pair { font-size: 12px; color: var(--muted); }
