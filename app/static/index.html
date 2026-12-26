@@ -39,18 +39,15 @@
         <span class="hint" id="teacherCount"></span>
       </div>
       <div class="field field-group" id="groupField" hidden>
-        <div class="group-field-head">
-          <label for="groupSelect">Группа</label>
-          <label class="source-filter-panel" for="sourceStatus">Структуры расписания
-            <select id="sourceStatus" class="source-status" hidden>
-              <option value="">Все структуры</option>
-            </select>
-          </label>
+        <div class="group-filter-row">
+          <select id="sourceStatus" class="source-select" aria-label="Структура расписания" hidden>
+            <option value="">Все структуры</option>
+          </select>
+          <span class="hint" id="groupCount"></span>
         </div>
         <select id="groupSelect" size="1">
           <option value="" selected>— выберите группу —</option>
         </select>
-        <span class="hint" id="groupCount"></span>
       </div>
       <div class="field field-room" id="roomField" hidden>
         <label for="roomSelect">Аудитория</label>
