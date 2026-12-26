@@ -46,7 +46,7 @@ let SCHEDULES = [];        // /api/schedules — статусы файлов
 let META = null;           // /api/meta — объединённые данные всех файлов
 let MODE = "teacher";      // "teacher" | "group" | "room" | "now"
 let NOW = null;            // последний ответ /api/now
-let GROUP_OFF = new Set(); // файлы, группы которых скрыты в списке (галочки в строке статусов, только «По группе»)
+let GROUP_SOURCE = ""; // выбранная структура; пустое значение — все структуры
 const NOW_REFRESH_MS = 60000;   // «Сейчас» обновляется сам раз в минуту
 let currentAbort = null;
 let lastSchedule = null;
@@ -155,32 +155,24 @@ function showToast(msg) {
 /* ---------------- статус источников ---------------- */
 const STATE_LABELS = { ok: "OK", stale: "локальная копия", error: "ошибка", pending: "загрузка…" };
 
-/* фильтр списка групп по файлам: включён в config.yaml (ui.group_source_filter), нужен только при 2+ файлах и только в «По группе» */
+/* Одиночный фильтр структуры: пустое значение показывает группы из всех файлов. */
 function groupFilterOn() {
-  const selected = SCHEDULES.filter((s) => !GROUP_OFF.has(s.key)).length;
-  return !!(META && META.ui && META.ui.group_source_filter) && MODE === "group" &&
-    SCHEDULES.length > 1 && selected > 0 && selected < SCHEDULES.length;
+  return !!(GROUP_SOURCE && META && META.ui && META.ui.group_source_filter &&
+    MODE === "group" && SCHEDULES.length > 1);
 }
 
 function renderSourceStatus() {
-  const list = (META && META.files) ? META.files : [];
   const visible = MODE === "group" && !!(META && META.ui && META.ui.group_source_filter) && SCHEDULES.length > 1;
   if (!visible || !SCHEDULES.length) { els.sourceStatus.hidden = true; return; }
-  const withBoxes = true;
-  const html = SCHEDULES.map((s) => {
-    const state = s.state || "ok";
-    let bits = state === "ok"
-      ? [`${esc(s.title)} ${STATE_LABELS.ok} ${fmtDateTime(s.last_updated)}`]
-      : [`${esc(s.title)} · ${STATE_LABELS[state] || state}`, ...(s.last_updated ? [fmtDateTime(s.last_updated)] : [])];
-    let chip = `<span class="file-chip ${state}" title="${esc(s.message || "")}">` +
-      `<span class="dot"></span><span>${bits.join(" · ")}</span>`;
-    if (s.message) chip += `<span class="msg">${esc(s.message)}</span>`;
-    chip += `</span>`;
-    if (!withBoxes) return chip;
-    const on = !GROUP_OFF.has(s.key);
-    return `<label class="src-filter${on ? "" : " off"}" title="Показывать группы этого файла в списке"><input type="checkbox" data-src="${esc(s.key)}"${on ? " checked" : ""}>${chip}</label>`;
-  }).join("");
-  els.sourceStatus.innerHTML = html;
+  const current = GROUP_SOURCE;
+  els.sourceStatus.innerHTML = '<option value="">Все структуры</option>' +
+    SCHEDULES.map((s) => {
+      const state = s.state || "ok";
+      const status = STATE_LABELS[state] || state;
+      return `<option value="${esc(s.key)}">${esc(s.title)} · ${esc(status)}</option>`;
+    }).join("");
+  els.sourceStatus.value = SCHEDULES.some((s) => s.key === current) ? current : "";
+  GROUP_SOURCE = els.sourceStatus.value;
   els.sourceStatus.hidden = false;
 }
 
@@ -202,18 +194,16 @@ function fillRooms(keep) {
   els.roomCount.textContent = n + " " + plural(n, "аудитория", "аудитории", "аудиторий") + " во всех файлах";
 }
 function fillGroups(keep) {
-  // выбранная группа остаётся в списке, даже если её файл отключён галочкой — чтобы выбор не «пропадал»
   const sel = keep !== undefined ? keep : els.groupSelect.value;
   const on = groupFilterOn();
-  const shown = META.groups.filter((g) => !on || g.code === sel || !(g.files && g.files.length) || g.files.some((f) => !GROUP_OFF.has(f)));
+  const shown = META.groups.filter((g) => !on || (g.files && g.files.includes(GROUP_SOURCE)));
   els.groupSelect.innerHTML = '<option value="">— выберите группу —</option>' +
     shown.map((g) =>
       `<option value="${esc(g.code)}">${esc(g.code)}${g.spec ? " · " + esc(g.spec) : ""}</option>`).join("");
   if (sel && shown.some((g) => g.code === sel)) els.groupSelect.value = sel;
   const n = shown.length, all = META.groups.length;
-  const selected = SCHEDULES.filter((s) => !GROUP_OFF.has(s.key)).length;
   els.groupCount.textContent = on
-    ? `${n} ${plural(n, "группа", "группы", "групп")} из ${all} (выбраны структуры: ${selected})`
+    ? `${n} ${plural(n, "группа", "группы", "групп")} из ${all}`
     : `${n} ${plural(n, "группа", "группы", "групп")} во всех файлах`;
 }
 function weekOptionLabel(w, ent) {
@@ -572,7 +562,7 @@ function savePrefs() {
   try {
     localStorage.setItem(PREFS_KEY, JSON.stringify({
       mode: MODE, teacher: els.teacherSelect.value, group: els.groupSelect.value, room: els.roomSelect.value, nowSelf: els.nowSelf.checked,
-      groupOff: [...GROUP_OFF],
+      groupSource: GROUP_SOURCE,
     }));
   } catch (_) { /* хранилище недоступно (приватный режим, iframe) — просто не запоминаем */ }
 }
@@ -682,7 +672,7 @@ async function init() {
   // ссылка с параметрами важнее сохранённого выбора; иначе берём то, что человек выбирал в прошлый раз
   const fromUrl = ["mode", "teacher", "group", "room"].some((k) => params.has(k));
   const prefs = loadPrefs();
-  GROUP_OFF = new Set(Array.isArray(prefs.groupOff) ? prefs.groupOff : []);
+  GROUP_SOURCE = typeof prefs.groupSource === "string" ? prefs.groupSource : "";
   const src = fromUrl ? { mode: params.get("mode"), teacher: params.get("teacher"), group: params.get("group"), room: params.get("room") } : prefs;
   const teacherOk = !!(src.teacher && teacherByName(src.teacher));
   const groupOk = !!(src.group && groupByCode(src.group));
@@ -706,12 +696,10 @@ async function init() {
   els.modeGroup.addEventListener("click", () => setMode("group"));
   els.modeRoom.addEventListener("click", () => setMode("room"));
   els.modeNow.addEventListener("click", () => { setMode("now"); syncUrl(); });
-  els.sourceStatus.addEventListener("change", (e) => {
-    const cb = e.target.closest("input[data-src]");
-    if (!cb) return;
-    if (cb.checked) GROUP_OFF.delete(cb.dataset.src); else GROUP_OFF.add(cb.dataset.src);
-    // Если не выбрано ни одной структуры, показываем группы из всех файлов.
-    renderSourceStatus(); fillGroups(); savePrefs();
+  els.sourceStatus.addEventListener("change", () => {
+    GROUP_SOURCE = els.sourceStatus.value;
+    fillGroups();
+    savePrefs();
   });
   els.nowSearch.addEventListener("input", renderNow);
   els.nowSelf.addEventListener("change", () => { renderNow(); savePrefs(); });
