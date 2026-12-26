@@ -53,6 +53,11 @@ body {
 .topbar h1 { margin: 0; font-size: 21px; font-weight: 700; letter-spacing: .2px; }
 .subtitle { margin: 2px 0 0; font-size: 13px; opacity: .85; }
 
+/* пользовательская страница: компактная иконка и заголовок (админка не трогается) */
+.page-home .brand-icon { width: 36px; height: 36px; border-radius: 10px; }
+.page-home .brand-icon svg { width: 21px; height: 21px; }
+.page-home .topbar h1 { font-size: 19px; }
+
 /* ---------- элементы ---------- */
 .card {
   background: var(--card);
@@ -336,6 +341,9 @@ details.raw pre {
 @keyframes spin { to { transform: rotate(360deg); } }
 
 .footer { padding: 6px 0 30px; color: var(--muted); font-size: 12.5px; text-align: center; }
+.footer-actions { display: flex; gap: 10px; justify-content: center; margin: 0 0 10px; }
+.footer .btn-ghost { background: #eef1f7; color: var(--ink); }
+.footer .btn-ghost:hover:not(:disabled) { background: #e0e6f2; }
 .admin-link { color: var(--primary); text-decoration: none; }
 .admin-link:hover { text-decoration: underline; }
 
@@ -409,14 +417,13 @@ details.raw pre {
   body { -webkit-tap-highlight-color: transparent; }
   .wrap { padding: 0 12px; }
 
-  /* шапка: колонкой, кнопки на всю ширину */
-  .topbar { padding: 14px 0; }
-  .topbar-inner { flex-direction: column; align-items: stretch; gap: 12px; }
-  .brand { gap: 10px; }
-  .brand-icon { width: 40px; height: 40px; flex-shrink: 0; }
-  .topbar h1 { font-size: 17px; line-height: 1.25; }
-  .subtitle { font-size: 12px; }
-  .topbar-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  /* шапка: компактная, по центру */
+  .topbar { padding: 12px 0; }
+  .topbar-inner { justify-content: center; gap: 10px; }
+  .brand { gap: 9px; }
+  .page-home .brand-icon { width: 32px; height: 32px; }
+  .page-home .brand-icon svg { width: 18px; height: 18px; }
+  .page-home .topbar h1 { font-size: 17px; line-height: 1.25; }
   .btn { justify-content: center; padding: 11px 14px; }
 
   /* панель выбора: одна колонка, режимы — горизонтальная прокрутка */
@@ -444,6 +451,7 @@ details.raw pre {
   .placeholder { padding: 36px 16px; }
   .placeholder h2 { font-size: 17px; }
 
+  .footer-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .toast {
     left: 12px; right: 12px; bottom: 16px; max-width: none;
     animation: toast-in-mobile .25s ease;
@@ -454,7 +462,6 @@ details.raw pre {
 
 /* совсем узкие экраны */
 @media (max-width: 400px) {
-  .topbar-actions { grid-template-columns: 1fr; }
   .topbar h1 { font-size: 16px; }
   .badge { max-width: 100%; }
 }

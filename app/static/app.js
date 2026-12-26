@@ -8,7 +8,6 @@
 const $ = (id) => document.getElementById(id);
 const els = {
   sourceStatus: $("sourceStatus"),
-  sourceFile: $("sourceFile"),
   modeTeacher: $("modeTeacher"),
   modeGroup: $("modeGroup"),
   modeRoom: $("modeRoom"),
@@ -40,7 +39,6 @@ const els = {
   errorBox: $("errorBox"),
   printBtn: $("printBtn"),
   exportBtn: $("exportBtn"),
-  footerInfo: $("footerInfo"),
   toast: $("toast"),
 };
 
@@ -602,15 +600,6 @@ async function loadMeta(preserve) {
     throw new Error(err.detail || `Ошибка сервера (${resp.status})`);
   }
   META = await resp.json();
-  const shorts = META.files.map((f) => f.short);
-  els.sourceFile.textContent = shorts.length > 1
-    ? shorts.join(" + ")
-    : (shorts[0] || "—");
-  const nFiles = META.files.length;
-  els.footerInfo.textContent =
-    `Источники: ${META.files.map((f) => f.title).join(" + ")} (${nFiles} ${plural(nFiles, "файл", "файла", "файлов")}) · ` +
-    `недель: ${META.weeks.length} · преподавателей: ${META.teachers.length} · групп: ${META.groups.length}. ` +
-    `Данные обновляются автоматически при изменении файлов на сервере.`;
   fillTeachers();
   fillGroups();
   fillRooms();
