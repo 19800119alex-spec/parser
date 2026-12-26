@@ -256,7 +256,7 @@ details.raw pre {
 }
 
 /* статус источников (по каждому файлу) */
-.source-status { gap: 10px; }
+ .source-status { gap: 10px; }
 .file-chip {
   display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap;
   background: var(--card); border: 1px solid var(--line); border-radius: 999px;
@@ -569,10 +569,9 @@ details.raw pre {
 .pin-btn.on { filter: none; opacity: 1; } .lbl { cursor: text; } .lbl-edit { font: inherit; padding: 3px 8px; border: 1px solid #c8d3ea; border-radius: 8px; width: 170px; }
 .hist-out { margin-top: 10px; } .dlg-body { max-height: 62vh; overflow: auto; }
 
-/* ---- фильтр списка групп по файлам (галочки в строке статусов) ---- */
-.src-filter { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
-.src-filter input { margin: 0; accent-color: var(--primary, #2f5fd0); cursor: pointer; }
-.src-filter.off .file-chip { opacity: .5; }
+/* ---- выбор структуры расписания ---- */
+.source-filter-panel { display: flex; flex-direction: column; gap: 5px; min-width: 180px; }
+.source-filter-panel select { width: 100%; }
 
 /* ---- вкладка «Справочники» ---- */
 .dir-unknown { border-left: 4px solid #c07a12; }
