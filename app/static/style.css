@@ -106,16 +106,10 @@ body {
 .field-schedule { grid-column: 1 / -1; }
 .field-schedule select { font-weight: 600; }
 
-/* фильтр структур над списком групп */
- .group-field-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.group-field-head > label { margin: 0; }
-.source-filter-panel { margin: 0; }
-.source-filter-panel summary {
-  color: var(--muted); font-size: 12px; font-weight: 700;
-  cursor: pointer; user-select: none; padding: 3px 0;
-}
-.source-filter-panel[open] { margin-bottom: 0; }
-.source-filter-panel .source-status { margin: 6px 0 2px; padding: 0; }
+/* компактная строка выбора структуры и количества групп */
+.group-filter-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.group-filter-row .hint { margin: 0; text-align: right; }
+.source-select { max-width: 62%; min-width: 0; }
 
 /* статус источника (WebDAV) */
 .source-status {
@@ -570,8 +564,7 @@ details.raw pre {
 .hist-out { margin-top: 10px; } .dlg-body { max-height: 62vh; overflow: auto; }
 
 /* ---- выбор структуры расписания ---- */
-.source-filter-panel { display: flex; flex-direction: column; gap: 5px; min-width: 180px; }
-.source-filter-panel select { width: 100%; }
+.source-select { font: inherit; padding: 7px 10px; border: 1px solid #d9e0ee; border-radius: 9px; background: #fff; }
 
 /* ---- вкладка «Справочники» ---- */
 .dir-unknown { border-left: 4px solid #c07a12; }
