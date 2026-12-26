@@ -403,11 +403,60 @@ details.raw pre {
   .wrap { max-width: none; padding: 0 8px; }
 }
 
-/* ---------- адаптив ---------- */
+/* ---------- адаптив (мобильные телефоны) ---------- */
 @media (max-width: 760px) {
-  .controls { grid-template-columns: 1fr; gap: 14px; }
-  .topbar h1 { font-size: 18px; }
-  .summary .totals { margin-left: 0; width: 100%; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { -webkit-tap-highlight-color: transparent; }
+  .wrap { padding: 0 12px; }
+
+  /* шапка: колонкой, кнопки на всю ширину */
+  .topbar { padding: 14px 0; }
+  .topbar-inner { flex-direction: column; align-items: stretch; gap: 12px; }
+  .brand { gap: 10px; }
+  .brand-icon { width: 40px; height: 40px; flex-shrink: 0; }
+  .topbar h1 { font-size: 17px; line-height: 1.25; }
+  .subtitle { font-size: 12px; }
+  .topbar-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .btn { justify-content: center; padding: 11px 14px; }
+
+  /* панель выбора: одна колонка, режимы — горизонтальная прокрутка */
+  .controls { grid-template-columns: 1fr; gap: 12px; padding: 14px; margin: 14px 0 12px; }
+  .mode-toggle {
+    display: flex; width: 100%;
+    overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none;
+  }
+  .mode-toggle::-webkit-scrollbar { display: none; }
+  .mode-btn { flex: 1 0 auto; padding: 10px 14px; white-space: nowrap; }
+
+  /* 16px у полей — iOS не увеличивает страницу при фокусе */
+  .field select, .field input { font-size: 16px; }
+  .field-now { min-width: 0; }
+
+  .summary { padding: 14px 16px; }
+  .summary h2 { font-size: 17px; }
+  .summary .totals { margin-left: 0; width: 100%; font-size: 13.5px; }
+
+  /* карточки занятий в одну колонку */
+  .grid { grid-template-columns: 1fr; gap: 12px; }
+  .now-grid { grid-template-columns: 1fr; }
+  .lesson { padding: 12px 14px; }
+
+  .placeholder { padding: 36px 16px; }
+  .placeholder h2 { font-size: 17px; }
+
+  .toast {
+    left: 12px; right: 12px; bottom: 16px; max-width: none;
+    animation: toast-in-mobile .25s ease;
+  }
+  .footer { font-size: 12px; }
+}
+@keyframes toast-in-mobile { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+
+/* совсем узкие экраны */
+@media (max-width: 400px) {
+  .topbar-actions { grid-template-columns: 1fr; }
+  .topbar h1 { font-size: 16px; }
+  .badge { max-width: 100%; }
 }
 
 /* ---------- печать ---------- */
