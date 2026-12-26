@@ -212,15 +212,12 @@ function fillGroups(keep) {
     ? `${n} ${plural(n, "группа", "группы", "групп")} из ${all} (выбраны файлы галочками выше)`
     : `${n} ${plural(n, "группа", "группы", "групп")} во всех файлах`;
 }
-function weekOptionLabel(w, ent) {
+function weekOptionLabel(w) {
   const cur = w.id === currentWeekId();
-  let label = `${cur ? "★ " : ""}Неделя ${w.number}${w.session ? " (сессия)" : ""}${w.semester ? " · " + w.semester : ""} · ${fmtRange(w.start, w.end)}${w.approx_dates ? " ≈" : ""}`;
-  if (cur) label += " — текущая";
-  if (ent) {
-    const n = ent.week_counts[w.id] || 0;
-    label += n ? ` · ${n} ${lessonsWord(n)}` : " · нет занятий";
-  }
-  return label;
+  const a = dparts(w.start), b = dparts(w.end);
+  const start = `${a.d} ${MONTHS_SHORT[a.m]}`;
+  const end = `${b.d} ${MONTHS_SHORT[b.m]}`;
+  return `${cur ? "★ " : ""}${w.number} · ${start}–${end}${w.approx_dates ? " ≈" : ""}`;
 }
 function fillWeeks(keepId) {
   const ent = entityObj();
