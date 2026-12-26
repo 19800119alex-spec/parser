@@ -107,12 +107,14 @@ body {
 .field-schedule select { font-weight: 600; }
 
 /* фильтр структур над списком групп */
-.source-filter-panel { margin: -2px 0 4px; }
+ .group-field-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.group-field-head > label { margin: 0; }
+.source-filter-panel { margin: 0; }
 .source-filter-panel summary {
   color: var(--muted); font-size: 12px; font-weight: 700;
   cursor: pointer; user-select: none; padding: 3px 0;
 }
-.source-filter-panel[open] { margin-bottom: 8px; }
+.source-filter-panel[open] { margin-bottom: 0; }
 .source-filter-panel .source-status { margin: 6px 0 2px; padding: 0; }
 
 /* статус источника (WebDAV) */
