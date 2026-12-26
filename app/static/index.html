@@ -39,11 +39,13 @@
         <span class="hint" id="teacherCount"></span>
       </div>
       <div class="field field-group" id="groupField" hidden>
-        <label for="groupSelect">Группа</label>
-        <details class="source-filter-panel">
-          <summary>Выбор структур расписания</summary>
-          <div id="sourceStatus" class="source-status" hidden></div>
-        </details>
+        <div class="group-field-head">
+          <label for="groupSelect">Группа</label>
+          <details class="source-filter-panel">
+            <summary>Структуры расписания</summary>
+            <div id="sourceStatus" class="source-status" hidden></div>
+          </details>
+        </div>
         <select id="groupSelect" size="1">
           <option value="" selected>— выберите группу —</option>
         </select>
