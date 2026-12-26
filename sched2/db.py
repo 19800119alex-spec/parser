@@ -7,7 +7,7 @@
 import datetime as dt, hashlib, json, re, sqlite3, threading
 from .engine import ENGINE_VERSION
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS snapshot(
   id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT NOT NULL, file_sha TEXT, profile TEXT, profile_sha TEXT, engine TEXT,
@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS ref(source TEXT PRIMARY KEY, snapshot_id INTEGER);
 CREATE TABLE IF NOT EXISTS lesson(
   hash TEXT PRIMARY KEY, flow_key TEXT, tflow TEXT, date TEXT, week_start TEXT, start_min INT, end_min INT, kind TEXT, subject TEXT,
   ltype TEXT, type_raw TEXT, slot_from INT, slot_to INT, online INT, hybrid INT, cancelled INT, active INT, inactive_reason TEXT,
-  parity TEXT, time_src TEXT, notes TEXT, links TEXT, places TEXT, raw TEXT, source TEXT);
+  parity TEXT, time_src TEXT, notes TEXT, links TEXT, places TEXT, raw TEXT, source TEXT, fill_color TEXT);
 CREATE TABLE IF NOT EXISTS lesson_group(hash TEXT, grp TEXT, PRIMARY KEY(hash, grp));
 CREATE TABLE IF NOT EXISTS lesson_teacher(hash TEXT, teacher TEXT, display TEXT, PRIMARY KEY(hash, teacher));
 CREATE TABLE IF NOT EXISTS lesson_room(hash TEXT, room TEXT, PRIMARY KEY(hash, room));
@@ -50,10 +50,13 @@ class DB:
 def connect(path):
     c = sqlite3.connect(path, check_same_thread=False); c.row_factory = sqlite3.Row
     ver = c.execute("PRAGMA user_version").fetchone()[0]
-    if ver == 2:    # v2 → v3: добавляем колонки снимков, история сохраняется
-        have = {r[1] for r in c.execute("PRAGMA table_info(snapshot)")}
-        for col, ddl in (('label', 'TEXT'), ('pinned', 'INT DEFAULT 0'), ('d_added', 'INT'), ('d_removed', 'INT'), ('d_changed', 'INT')):
-            if col not in have: c.execute(f"ALTER TABLE snapshot ADD COLUMN {col} {ddl}")
+    if ver in (2, 3):    # v2/v3 → v4: только добавляемые nullable-колонки, история сохраняется
+        if ver == 2:
+            have = {r[1] for r in c.execute("PRAGMA table_info(snapshot)")}
+            for col, ddl in (('label', 'TEXT'), ('pinned', 'INT DEFAULT 0'), ('d_added', 'INT'), ('d_removed', 'INT'), ('d_changed', 'INT')):
+                if col not in have: c.execute(f"ALTER TABLE snapshot ADD COLUMN {col} {ddl}")
+        have_lesson = {r[1] for r in c.execute("PRAGMA table_info(lesson)")}
+        if 'fill_color' not in have_lesson: c.execute("ALTER TABLE lesson ADD COLUMN fill_color TEXT")
     elif ver != SCHEMA_VERSION:
         # неизвестная/старая схема: производные таблицы восстанавливаются из xlsx; правки (override) переносим, если они уже были
         for t in DERIVED: c.execute(f"DROP TABLE IF EXISTS {t}")
@@ -76,15 +79,15 @@ def tflow_key(l):   # то же занятие для преподавателя
 def insert_lessons(conn, sid, rows, source=''):
     """rows = [(hash, lesson)] → lesson*, snap_lesson (идемпотентно)."""
     for h, l in rows:
-        conn.execute("INSERT INTO lesson VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
+        conn.execute("INSERT INTO lesson VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
                      # личность занятия (хэш) не меняется; подписи, ссылки, примечания и т.п. обновляются
                      "ON CONFLICT(hash) DO UPDATE SET notes=excluded.notes, links=excluded.links, places=excluded.places, raw=excluded.raw, "
-                     "type_raw=excluded.type_raw, slot_from=excluded.slot_from, slot_to=excluded.slot_to, inactive_reason=excluded.inactive_reason",
+                     "type_raw=excluded.type_raw, slot_from=excluded.slot_from, slot_to=excluded.slot_to, inactive_reason=excluded.inactive_reason, fill_color=excluded.fill_color",
                      (h, flow_key(l), tflow_key(l), str(l['date']), str(l['week_start']), l['start_min'], l['end_min'], l['kind'], l['subject'],
                       l['ltype'], l.get('type_raw'), l.get('slot_from'), l.get('slot_to'), int(l['online']), int(l['hybrid']),
                       int(l['cancelled']), int(l['active']), l.get('inactive_reason'), l['parity'], l['time_src'],
                       json.dumps(l['notes'], ensure_ascii=False), json.dumps(l['links'], ensure_ascii=False),
-                      json.dumps(l['places'], ensure_ascii=False), l.get('raw', ''), source))
+                      json.dumps(l['places'], ensure_ascii=False), l.get('raw', ''), source, l.get('fill_color')))
         for g in l['groups']: conn.execute("INSERT OR IGNORE INTO lesson_group VALUES(?,?)", (h, g))
         for k, d in zip(l['teacher_keys'], l['teachers']): conn.execute("INSERT OR IGNORE INTO lesson_teacher VALUES(?,?,?)", (h, k, d))
         for r in l['rooms']: conn.execute("INSERT OR IGNORE INTO lesson_room VALUES(?,?)", (h, r))
@@ -96,7 +99,7 @@ def commit(conn, source, result, file_sha, profile, note=''):
     isig = sorted(f"{i['severity']}|{i['code']}|{i['sheet']}|{i['cell']}|{i['message']}" for i in result['issues'])
     wsig = [(str(w['start']), w['number'], w['year'], w.get('approx'), w['notices'], sorted(w['groups']),
              sorted((w.get('group_info') or {}).items(), key=str)) for w in result['weeks']]
-    tree = _h(ENGINE_VERSION, sorted((h, l['links'], l['notes'], l['places']) for h, l in rows), isig, wsig)   # новая версия движка → новый снимок
+    tree = _h(ENGINE_VERSION, sorted((h, l['links'], l['notes'], l['places'], l.get('fill_color')) for h, l in rows), isig, wsig)   # новая версия движка → новый снимок
     head = conn.execute("SELECT s.* FROM ref r JOIN snapshot s ON s.id=r.snapshot_id WHERE r.source=?", (source,)).fetchone()
     if head and head['tree_hash'] == tree:
         conn.execute("UPDATE snapshot SET file_sha=? WHERE id=?", (file_sha, head['id'])); conn.commit()
