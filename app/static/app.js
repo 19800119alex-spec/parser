@@ -423,7 +423,8 @@ function lessonHtml(l) {
   const dur = (m) => (m >= 60 ? `${Math.floor(m / 60)} ч ${m % 60 ? (m % 60) + " мин" : ""}`.trim() : `${m} мин`);
   const nowStatus = l.now_status === "now" ? `<span class="badge badge-now">идёт сейчас · ещё ${dur(l.ends_in)}</span>`
     : l.now_status === "soon" ? `<span class="badge badge-soon">через ${dur(l.starts_in)}</span>` : "";
-  return `<article class="lesson ${TYPE_CLASS[l.type] || ""}${l.now_status === "now" ? " is-now" : ""}${l.cancelled ? " is-cancelled" : ""}${l.conflicts && l.conflicts.length ? " has-conflict" : ""}">
+  const accent = /^#[0-9a-f]{6}$/i.test(l.fill_color || "") ? ` style="--lesson-accent:${l.fill_color}"` : "";
+  return `<article class="lesson ${TYPE_CLASS[l.type] || ""}${l.now_status === "now" ? " is-now" : ""}${l.cancelled ? " is-cancelled" : ""}${l.conflicts && l.conflicts.length ? " has-conflict" : ""}"${accent}>
     <div class="lesson-top">
       <span class="lesson-time">${esc(l.time)}</span>
       <span class="lesson-pair">${esc(pairLabel)}${l.time_src === "default" ? " · время в файле не указано" : l.time_custom && l.period_start ? " · время из файла" : ""}</span>
