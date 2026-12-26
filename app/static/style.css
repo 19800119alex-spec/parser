@@ -577,3 +577,18 @@ details.raw pre {
 .now-date-row { display: flex; align-items: center; }
 #nowDateInput { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .footer-self-check { margin: 0 auto 10px; justify-content: center; }
+
+/* Кнопка выбора даты должна быть контрастной на светлом фоне */
+.now-date-row .btn-ghost {
+  background: #eef1f7;
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+.now-date-row .btn-ghost:hover { background: #e0e6f2; }
+
+/* Подвал: три отдельные строки */
+.footer-self-row { display: flex; justify-content: center; margin-bottom: 8px; }
+.footer-self-row .now-check { cursor: pointer; }
+.footer-self-row input { accent-color: var(--primary); }
+.footer-actions { display: flex; gap: 10px; justify-content: center; margin: 0 0 8px; }
+.footer-admin-row { text-align: center; }
