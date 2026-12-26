@@ -143,8 +143,10 @@ body {
 }
 .field select:focus, .field input:focus { border-color: var(--primary); }
 .field input { padding: 8px 12px; font-size: 14px; }
-/* текущая неделя в списке: цвет + жирный шрифт (в раскрытом списке) */
+/* текущая неделя: в раскрытом списке — цвет + жирный; в закрытом — весь список окрашен,
+   т.к. мобильные браузеры игнорируют стили отдельных пунктов */
 .field select option.week-current { font-weight: 800; color: var(--primary); background: var(--primary-soft); }
+.field select.week-current { color: var(--primary); font-weight: 700; }
 .hint { font-size: 12.5px; color: var(--muted); min-height: 16px; }
 
 /* ---------- сводка ---------- */
@@ -419,9 +421,9 @@ details.raw pre {
   body { -webkit-tap-highlight-color: transparent; }
   .wrap { padding: 0 12px; }
 
-  /* шапка: компактная, по центру */
+  /* шапка: компактная, текст по левому краю */
   .topbar { padding: 12px 0; }
-  .topbar-inner { justify-content: center; gap: 10px; }
+  .topbar-inner { justify-content: flex-start; gap: 10px; }
   .brand { gap: 9px; }
   .page-home .brand-icon { width: 32px; height: 32px; }
   .page-home .brand-icon svg { width: 18px; height: 18px; }

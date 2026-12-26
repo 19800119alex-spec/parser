@@ -214,7 +214,8 @@ function fillGroups(keep) {
 }
 function weekOptionLabel(w, ent) {
   const cur = w.id === currentWeekId();
-  let label = `${cur ? "▸ " : ""}Неделя ${w.number}${w.session ? " (сессия)" : ""}${w.semester ? " · " + w.semester : ""} · ${fmtRange(w.start, w.end)}${w.approx_dates ? " ≈" : ""}`;
+  let label = `${cur ? "★ " : ""}Неделя ${w.number}${w.session ? " (сессия)" : ""}${w.semester ? " · " + w.semester : ""} · ${fmtRange(w.start, w.end)}${w.approx_dates ? " ≈" : ""}`;
+  if (cur) label += " — текущая";
   if (ent) {
     const n = ent.week_counts[w.id] || 0;
     label += n ? ` · ${n} ${lessonsWord(n)}` : " · нет занятий";
@@ -236,6 +237,7 @@ function fillWeeks(keepId) {
     return `<optgroup label="${esc(year)} учебный год">${opts}</optgroup>`;
   }).join("");
   els.weekSelect.value = keepId || cur || META.weeks[0].id;
+  els.weekSelect.classList.toggle("week-current", els.weekSelect.value === cur);
   updateWeekHint();
 }
 function updateWeekHint() {
@@ -243,6 +245,7 @@ function updateWeekHint() {
   if (!w) { els.weekHint.textContent = ""; return; }
   const bits = [w.session ? "сессия" : w.parity === "odd" ? "нечётная" : "чётная"];
   if (w.id === currentWeekId()) bits.push("текущая неделя");
+  els.weekSelect.classList.toggle("week-current", w.id === currentWeekId());
   if (w.files && w.files.length < META.files.length) {
     bits.push(`только: ${w.files.map((f) => f.title.split("—").pop().trim()).join(", ")}`);
   }
