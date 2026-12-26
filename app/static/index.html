@@ -40,6 +40,10 @@
       </div>
       <div class="field field-group" id="groupField" hidden>
         <label for="groupSelect">Группа</label>
+        <details class="source-filter-panel">
+          <summary>Выбор структур расписания</summary>
+          <div id="sourceStatus" class="source-status" hidden></div>
+        </details>
         <select id="groupSelect" size="1">
           <option value="" selected>— выберите группу —</option>
         </select>
@@ -63,7 +67,6 @@
       </div>
     </section>
 
-    <div id="sourceStatus" class="source-status" hidden></div>
 
     <div id="errorBox" class="banner banner-error" hidden></div>
 
