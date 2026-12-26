@@ -206,7 +206,7 @@ class ViewBuilder:
             "id": l["id"], "week_id": ws, "week_start": ws, "day": d.weekday(), "weekday": WEEKDAYS[d.weekday()], "date": d.isoformat(),
             "period_start": pf, "period_end": pt, "start_min": l["start_min"], "end_min": l["end_min"], "time_src": l["time_src"],
             "time": f"{hm(l['start_min'])}–{hm(l['end_min'])}", "time_custom": l["time_src"] != "slot",
-            "subject": l["subject"], "type": l["ltype"], "type_raw": l.get("type_raw"),
+            "subject": l["subject"], "type": l["ltype"], "type_raw": l.get("type_raw"), "fill_color": l.get("fill_color"),
             "teachers": [canon.get(k, n) for k, n in zip(l["teacher_keys"], l["teachers"])], "rooms": list(l["rooms"]),
             "groups": [{"code": g, "spec": g_spec.get(g)} for g in l["groups"]],
             "online": l["online"], "hybrid": l["hybrid"], "place_details": list(l["places"]), "notes": list(l["notes"]),
