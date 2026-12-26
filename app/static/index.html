@@ -41,10 +41,11 @@
       <div class="field field-group" id="groupField" hidden>
         <div class="group-field-head">
           <label for="groupSelect">Группа</label>
-          <details class="source-filter-panel">
-            <summary>Структуры расписания</summary>
-            <div id="sourceStatus" class="source-status" hidden></div>
-          </details>
+          <label class="source-filter-panel" for="sourceStatus">Структуры расписания
+            <select id="sourceStatus" class="source-status" hidden>
+              <option value="">Все структуры</option>
+            </select>
+          </label>
         </div>
         <select id="groupSelect" size="1">
           <option value="" selected>— выберите группу —</option>
