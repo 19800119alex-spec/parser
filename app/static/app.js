@@ -157,13 +157,16 @@ const STATE_LABELS = { ok: "OK", stale: "локальная копия", error: 
 
 /* фильтр списка групп по файлам: включён в config.yaml (ui.group_source_filter), нужен только при 2+ файлах и только в «По группе» */
 function groupFilterOn() {
-  return !!(META && META.ui && META.ui.group_source_filter) && MODE === "group" && SCHEDULES.length > 1;
+  const selected = SCHEDULES.filter((s) => !GROUP_OFF.has(s.key)).length;
+  return !!(META && META.ui && META.ui.group_source_filter) && MODE === "group" &&
+    SCHEDULES.length > 1 && selected > 0 && selected < SCHEDULES.length;
 }
 
 function renderSourceStatus() {
   const list = (META && META.files) ? META.files : [];
-  if (!SCHEDULES.length) { els.sourceStatus.hidden = true; return; }
-  const withBoxes = groupFilterOn();
+  const visible = MODE === "group" && !!(META && META.ui && META.ui.group_source_filter) && SCHEDULES.length > 1;
+  if (!visible || !SCHEDULES.length) { els.sourceStatus.hidden = true; return; }
+  const withBoxes = true;
   const html = SCHEDULES.map((s) => {
     const state = s.state || "ok";
     let bits = state === "ok"
@@ -208,8 +211,9 @@ function fillGroups(keep) {
       `<option value="${esc(g.code)}">${esc(g.code)}${g.spec ? " · " + esc(g.spec) : ""}</option>`).join("");
   if (sel && shown.some((g) => g.code === sel)) els.groupSelect.value = sel;
   const n = shown.length, all = META.groups.length;
-  els.groupCount.textContent = on && n < all
-    ? `${n} ${plural(n, "группа", "группы", "групп")} из ${all} (выбраны файлы галочками выше)`
+  const selected = SCHEDULES.filter((s) => !GROUP_OFF.has(s.key)).length;
+  els.groupCount.textContent = on
+    ? `${n} ${plural(n, "группа", "группы", "групп")} из ${all} (выбраны структуры: ${selected})`
     : `${n} ${plural(n, "группа", "группы", "групп")} во всех файлах`;
 }
 function weekOptionLabel(w, ent) {
@@ -706,9 +710,7 @@ async function init() {
     const cb = e.target.closest("input[data-src]");
     if (!cb) return;
     if (cb.checked) GROUP_OFF.delete(cb.dataset.src); else GROUP_OFF.add(cb.dataset.src);
-    if (SCHEDULES.every((s2) => GROUP_OFF.has(s2.key))) {          // нельзя отключить все файлы — список групп стал бы пустым
-      GROUP_OFF.delete(cb.dataset.src); showToast("Должен остаться выбранным хотя бы один файл");
-    }
+    // Если не выбрано ни одной структуры, показываем группы из всех файлов.
     renderSourceStatus(); fillGroups(); savePrefs();
   });
   els.nowSearch.addEventListener("input", renderNow);
