@@ -572,3 +572,8 @@ details.raw pre {
 .panel textarea { font: inherit; padding: 8px 10px; border: 1px solid #d9e0ee; border-radius: 9px; width: 100%; box-sizing: border-box; }
 
 .badge-session { background: #e8defa; color: #5b3a9e; font-weight: 600; }
+
+/* ---- выбор даты в режиме «Сейчас» ---- */
+.now-date-row { display: flex; align-items: center; }
+#nowDateInput { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.footer-self-check { margin: 0 auto 10px; justify-content: center; }
