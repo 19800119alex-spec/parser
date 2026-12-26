@@ -57,7 +57,10 @@
       <div class="field field-now" id="nowField" hidden>
         <label for="nowSearch">Фильтр</label>
         <input id="nowSearch" type="search" placeholder="Преподаватель, группа, аудитория, предмет…" autocomplete="off">
-        <label class="now-check"><input id="nowSelf" type="checkbox"> и самостоятельные занятия</label>
+        <div class="now-date-row">
+          <button id="nowDateBtn" class="btn btn-ghost" type="button">Выбрать дату</button>
+          <input id="nowDateInput" type="date" aria-label="Выбрать дату расписания" tabindex="-1">
+        </div>
         <span class="hint" id="nowHint"></span>
       </div>
       <div class="field field-week" id="weekField">
@@ -94,6 +97,7 @@
 
     <footer class="footer">
       <div class="footer-actions">
+        <label class="now-check footer-self-check"><input id="nowSelf" type="checkbox"> и самостоятельные занятия</label>
         <button id="exportBtn" class="btn btn-ghost" type="button" disabled title="Скачать расписание в Excel">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           Excel
