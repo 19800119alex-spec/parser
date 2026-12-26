@@ -1,7 +1,7 @@
 """Универсальный парсер расписаний .xlsx. Никаких знаний о конкретных файлах: всё — в профиле (YAML).
 Результат: недели, занятия (с адресами ячеек), проблемы разбора (issues)."""
 import datetime as dt, re, statistics
-from collections import defaultdict
+from collections import defaultdict, Counter
 import openpyxl
 from openpyxl.cell.cell import MergedCell
 from openpyxl.utils import get_column_letter as L, column_index_from_string as CI
@@ -9,7 +9,7 @@ from .grammar import Grammar, norm_text
 from .profile import variants as profile_variants
 from .semester import Calendar
 
-ENGINE_VERSION = '2.2.0'
+ENGINE_VERSION = '2.3.0'
 WEEKDAYS = ['понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота', 'воскресенье']
 WD_SHORT = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс']
 MONTHS = {m: i + 1 for i, m in enumerate(['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля',
@@ -335,6 +335,26 @@ def week_info(sh, prof, slots, sheet, issues, cal=None):
     return start, number, parity, src
 
 # ------------------------------------------------------------------ регионы ячеек
+def _cell_fill_rgb(cell):
+    """Явная сплошная RGB-заливка ячейки; ошибки/темы/индексы не влияют на разбор."""
+    try:
+        fill = cell.fill
+        if fill.fill_type != 'solid' or not fill.fgColor or fill.fgColor.type != 'rgb':
+            return None
+        rgb = str(fill.fgColor.rgb or '')[-6:].upper()
+        if not re.fullmatch(r'[0-9A-F]{6}', rgb) or rgb == 'FFFFFF':
+            return None
+        return '#' + rgb
+    except Exception:
+        return None
+
+def _region_fill_color(sh, c0, c1, r0, r1):
+    """Самый частый непустой цвет заливки в прямоугольнике ячеек занятия."""
+    colors = [_cell_fill_rgb(sh.ws.cell(r, c))
+              for r in range(r0, r1 + 1) for c in range(c0, c1 + 1)]
+    colors = [x for x in colors if x]
+    return Counter(colors).most_common(1)[0][0] if colors else None
+
 def regions(sh, slots, group_cols):
     row_slot = {}
     for i, s in enumerate(slots):
@@ -369,7 +389,8 @@ def regions(sh, slots, group_cols):
                 for cc in range(c0, c1 + 1): consumed.add((k, cc))
             if lines:
                 out.append(dict(si=si, ei=ei, c0=c0, c1=c1, lines=lines, links=hl,
-                                cells=f"{L(c0)}{min(addr_rows)}:{L(c1)}{max(addr_rows)}"))
+                                cells=f"{L(c0)}{min(addr_rows)}:{L(c1)}{max(addr_rows)}",
+                                fill_color=_region_fill_color(sh, c0, c1, min(addr_rows), max(addr_rows))))
     return out
 
 # ------------------------------------------------------------------ основной разбор
@@ -475,11 +496,13 @@ def _parse_sheet(sh, prof, G, name, issues, cal=None):
                 grp = sorted({groups[c]['code'] for c in groups if rg['c0'] <= c <= rg['c1']})
                 k = (s0['day'], rg['si'], rg['ei'], par, pi, norm_text(it['raw'].split('\n')) if pi else segn)
                 if k in flows:                                # тот же текст в соседних колонках → один поток
-                    f = flows[k]; f['groups'] = sorted(set(f['groups']) | set(grp)); f['cells'] += ' + ' + rg['cells']; f['c0'] = min(f['c0'], rg['c0'])
+                    f = flows[k]; f['groups'] = sorted(set(f['groups']) | set(grp)); f['cells'] += ' + ' + rg['cells']; f['c0'] = min(f['c0'], rg['c0']);
+                    if rg.get('fill_color'): f['fill_colors'].append(rg['fill_color'])
                     for h in it['hyperlinks']:
                         if h['url'] not in [x['url'] for x in f['it']['hyperlinks']]: f['it']['hyperlinks'].append(h)
                 else:
-                    flows[k] = dict(si=rg['si'], ei=rg['ei'], c0=rg['c0'], day=s0['day'], par=par, it=it, groups=grp, cells=rg['cells'])
+                    flows[k] = dict(si=rg['si'], ei=rg['ei'], c0=rg['c0'], day=s0['day'], par=par, it=it, groups=grp, cells=rg['cells'],
+                                    fill_colors=[rg['fill_color']] if rg.get('fill_color') else [])
     # 2) склейка соседних пар одного занятия
     items = sorted(flows.values(), key=lambda f: (f['day'], tuple(f['groups']), f['par'] or '', f['si']))
     merged = []
@@ -529,7 +552,8 @@ def _parse_sheet(sh, prof, G, name, issues, cal=None):
                    teachers=it['teachers'], teacher_keys=it['teacher_keys'], rooms=it['rooms'], groups=f['groups'],
                    online=it['online'], hybrid=it['hybrid'], cancelled=cancelled, active=active, inactive_reason=reason, parity=f['par'],
                    notes=it['notes'], links=_merge_links(it['links'], it.get('hyperlinks', [])), places=it['places'], raw=it['raw'],
-                   type_raw=it.get('type_raw'))
+                   type_raw=it.get('type_raw'),
+                   fill_color=Counter(f.get('fill_colors', [])).most_common(1)[0][0] if f.get('fill_colors') else None)
         if it['kind'] == 'lesson' and active and not cancelled:
             if not it['teachers'] and not it.get('has_staff'):
                 issues.append(Issue(severity='warn', code='no_teacher', sheet=name, cell=f['cells'],
@@ -589,6 +613,7 @@ def _can_glue(p, f):
 
 def _glue(p, f):
     a, b = p['it'], f['it']
+    p.setdefault('fill_colors', []).extend(x for x in f.get('fill_colors', []) if x)
     for k in ('teachers', 'teacher_keys', 'rooms', 'notes', 'links', 'places'):
         for x in b[k]:
             if x not in a[k]: a[k].append(x)
