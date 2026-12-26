@@ -15,6 +15,8 @@ const els = {
   nowField: $("nowField"),
   nowSearch: $("nowSearch"),
   nowSelf: $("nowSelf"),
+  nowDateBtn: $("nowDateBtn"),
+  nowDateInput: $("nowDateInput"),
   nowHint: $("nowHint"),
   weekField: $("weekField"),
   teacherField: $("teacherField"),
@@ -46,6 +48,7 @@ let SCHEDULES = [];        // /api/schedules — статусы файлов
 let META = null;           // /api/meta — объединённые данные всех файлов
 let MODE = "teacher";      // "teacher" | "group" | "room" | "now"
 let NOW = null;            // последний ответ /api/now
+let NOW_SELECTED_DATE = null; // выбранная пользователем дата; null — режим «Сейчас»
 let GROUP_SOURCE = ""; // выбранная структура; пустое значение — все структуры
 const NOW_REFRESH_MS = 60000;   // «Сейчас» обновляется сам раз в минуту
 let currentAbort = null;
@@ -283,6 +286,9 @@ function setMode(mode, silent) {
   els.grid.classList.toggle("now-mode", mode === "now");
   if (META) { renderSourceStatus(); fillGroups(); }
   if (mode === "now") {
+    NOW_SELECTED_DATE = null;
+    els.nowDateInput.value = "";
+    els.nowDateBtn.textContent = "Выбрать дату";
     els.placeholder.hidden = true; els.emptyState.hidden = true; els.exportBtn.disabled = true;
     if (!silent) loadNow();
     return;
@@ -310,7 +316,9 @@ async function loadNow(silent) {
   currentAbort = new AbortController();
   try {
     const c = clientNow();
-    const resp = await fetch(`/api/now?date=${c.date}&minutes=${c.minutes}`, { signal: currentAbort.signal });
+    const date = NOW_SELECTED_DATE || c.date;
+    const minutes = NOW_SELECTED_DATE ? 0 : c.minutes;
+    const resp = await fetch(`/api/now?date=${date}&minutes=${minutes}`, { signal: currentAbort.signal });
     if (!resp.ok) { const err = await resp.json().catch(() => ({})); throw new Error(err.detail || `Ошибка сервера (${resp.status})`); }
     NOW = await resp.json();
     hideLoader();
@@ -337,18 +345,19 @@ function renderNow() {
   const going = list.filter((l) => l.now_status === "now");
   const rest = list.filter((l) => l.now_status !== "now");
   const { d, m } = dparts(NOW.date);
+  const selectedDay = !!NOW_SELECTED_DATE;
   els.summary.innerHTML = `<div class="summary-row">
-      <h2>Сейчас · ${esc(NOW.weekday)}, ${d} ${MONTHS_SHORT[m]}, ${esc(NOW.now)}</h2>
+      <h2>${selectedDay ? "Расписание" : "Сейчас"} · ${esc(NOW.weekday)}, ${d} ${MONTHS_SHORT[m]}${selectedDay ? "" : `, ${esc(NOW.now)}`}</h2>
       ${NOW.week ? `${weekBadge(NOW.week)}<span class="week-label">Неделя ${NOW.week.number} · ${esc(NOW.week.year)} уч. год</span>` : ""}
-      <span class="totals"><b>${going.length}</b> идут · <b>${rest.length}</b> впереди</span>
-    </div><div class="entity-files">Все преподаватели и группы · уже закончившиеся занятия не показываются · обновляется само раз в минуту</div>`;
+      <span class="totals">${selectedDay ? `<b>${list.length}</b> ${lessonsWord(list.length)}` : `<b>${going.length}</b> идут · <b>${rest.length}</b> впереди`}</span>
+    </div><div class="entity-files">${selectedDay ? "Все занятия выбранной даты · все преподаватели и группы" : "Все преподаватели и группы · уже закончившиеся занятия не показываются · обновляется само раз в минуту"}</div>`;
   els.summary.hidden = false;
-  els.nowHint.textContent = `обновлено в ${NOW.now}`;
+  els.nowHint.textContent = selectedDay ? "Показано расписание за весь день" : `обновлено в ${NOW.now}`;
   els.printBtn.disabled = list.length === 0;
   if (!list.length) {
-    const more = NOW.next_date ? ` Ближайшие занятия — ${fmtDay(NOW.next_date)} (${NOW.next_weekday}).` : "";
-    const why = !NOW.week ? "Сегодняшней даты нет в загруженном расписании."
-      : (q || NOW.total) ? "По фильтру ничего не найдено." : "На сегодня занятий больше нет.";
+    const more = !NOW_SELECTED_DATE && NOW.next_date ? ` Ближайшие занятия — ${fmtDay(NOW.next_date)} (${NOW.next_weekday}).` : "";
+    const why = !NOW.week ? "Выбранной даты нет в загруженном расписании."
+      : (q || NOW.total) ? "По фильтру ничего не найдено." : NOW_SELECTED_DATE ? "На выбранную дату занятий нет." : "На сегодня занятий больше нет.";
     els.grid.innerHTML = `<section class="placeholder card"><div class="placeholder-icon" aria-hidden="true">🗓️</div><h2>${esc(why)}</h2><p>${esc(more.trim())}</p></section>`;
     return;
   }
@@ -703,8 +712,19 @@ async function init() {
   });
   els.nowSearch.addEventListener("input", renderNow);
   els.nowSelf.addEventListener("change", () => { renderNow(); savePrefs(); });
-  setInterval(() => { if (MODE === "now" && !document.hidden) loadNow(true); }, NOW_REFRESH_MS);
-  document.addEventListener("visibilitychange", () => { if (MODE === "now" && !document.hidden) loadNow(true); });
+  els.nowDateBtn.addEventListener("click", () => {
+    if (typeof els.nowDateInput.showPicker === "function") els.nowDateInput.showPicker();
+    else els.nowDateInput.click();
+  });
+  els.nowDateInput.addEventListener("change", () => {
+    if (!els.nowDateInput.value) return;
+    NOW_SELECTED_DATE = els.nowDateInput.value;
+    const [y, m, d] = NOW_SELECTED_DATE.split("-");
+    els.nowDateBtn.textContent = `${d}.${m}.${y}`;
+    loadNow();
+  });
+  setInterval(() => { if (MODE === "now" && !NOW_SELECTED_DATE && !document.hidden) loadNow(true); }, NOW_REFRESH_MS);
+  document.addEventListener("visibilitychange", () => { if (MODE === "now" && !NOW_SELECTED_DATE && !document.hidden) loadNow(true); });
   els.printBtn.addEventListener("click", () => window.print());
   els.exportBtn.addEventListener("click", () => { if (exportUrl) location.assign(exportUrl); });
 
