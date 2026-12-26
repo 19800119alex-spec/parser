@@ -213,7 +213,8 @@ function fillGroups(keep) {
     : `${n} ${plural(n, "группа", "группы", "групп")} во всех файлах`;
 }
 function weekOptionLabel(w, ent) {
-  let label = `Неделя ${w.number}${w.session ? " (сессия)" : ""}${w.semester ? " · " + w.semester : ""} · ${fmtRange(w.start, w.end)}${w.approx_dates ? " ≈" : ""}`;
+  const cur = w.id === currentWeekId();
+  let label = `${cur ? "▸ " : ""}Неделя ${w.number}${w.session ? " (сессия)" : ""}${w.semester ? " · " + w.semester : ""} · ${fmtRange(w.start, w.end)}${w.approx_dates ? " ≈" : ""}`;
   if (ent) {
     const n = ent.week_counts[w.id] || 0;
     label += n ? ` · ${n} ${lessonsWord(n)}` : " · нет занятий";
@@ -222,13 +223,19 @@ function weekOptionLabel(w, ent) {
 }
 function fillWeeks(keepId) {
   const ent = entityObj();
+  const cur = currentWeekId();
   const years = [...new Set(META.weeks.map((w) => w.year))];
   els.weekSelect.innerHTML = years.map((year) => {
-    const opts = META.weeks.filter((w) => w.year === year).map((w) =>
-      `<option value="${esc(w.id)}">${esc(weekOptionLabel(w, ent))}</option>`).join("");
+    const opts = META.weeks.filter((w) => w.year === year).map((w) => {
+      const opt = document.createElement("option");
+      opt.value = w.id;
+      opt.textContent = weekOptionLabel(w, ent);
+      if (w.id === cur) opt.classList.add("week-current");
+      return opt.outerHTML;
+    }).join("");
     return `<optgroup label="${esc(year)} учебный год">${opts}</optgroup>`;
   }).join("");
-  els.weekSelect.value = keepId || currentWeekId() || META.weeks[0].id;
+  els.weekSelect.value = keepId || cur || META.weeks[0].id;
   updateWeekHint();
 }
 function updateWeekHint() {
