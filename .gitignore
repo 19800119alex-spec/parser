@@ -8,5 +8,4 @@ data/
 config_local.yaml
 hidden_conflicts.json
 .webdav_state.json
-config.yaml
 .env
