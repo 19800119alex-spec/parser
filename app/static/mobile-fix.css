@@ -1,0 +1,13 @@
+/* Мобильные вкладки режима («Сейчас / Препод. / Группа / Ауд.» и фильтр
+   конфликтов в админке): кнопки сжимаются под ширину экрана, а не обрезаются
+   в Firefox и на узких экранах Chromium. Загружается после style.css. */
+@media (max-width: 760px) {
+  .mode-btn {
+    flex: 1 1 auto; min-width: 0;
+    padding: 10px 8px; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis;
+  }
+}
+@media (max-width: 400px) {
+  .mode-btn { font-size: 13px; padding: 10px 6px; }
+}
